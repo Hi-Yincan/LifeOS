@@ -47,7 +47,7 @@ const boundary = (source: string, point: PauseAt): number => {
   return location.startOffset;
 };
 
-// 本地构建延迟真实资源。Pages 构建按脚本边界暂停同一份 HTML，只拦截首次导航。
+// 按脚本边界暂停真实首页的传输，只拦截首次导航。
 export const pauseBoot = async (
   page: Page,
   point: PauseAt = "start",
@@ -55,61 +55,45 @@ export const pauseBoot = async (
 ): Promise<{ pending: () => boolean; release: () => void }> => {
   const { promise, resolve: release } = Promise.withResolvers<void>();
   let pending = false;
-  if (process.env.PUBLIC_DEPLOYMENT) {
-    const source = await readFile("out/index.html", "utf8");
-    const offset = boundary(source, point);
-    const server = createServer((_req, response) => {
-      response.writeHead(200, {
-        Connection: "close",
-        ...(interrupt === "disconnect" && {
-          "Content-Length": Buffer.byteLength(source),
-        }),
-        "Content-Type": "text/html; charset=utf-8",
-      });
-      response.write(source.slice(0, offset));
-      pending = true;
-      promise.then(() => {
-        pending = false;
-        response.end(interrupt ? "" : source.slice(offset));
-      });
+  const source = await readFile("out/index.html", "utf8");
+  const offset = boundary(source, point);
+  const server = createServer((_req, response) => {
+    response.writeHead(200, {
+      Connection: "close",
+      ...(interrupt === "disconnect" && {
+        "Content-Length": Buffer.byteLength(source),
+      }),
+      "Content-Type": "text/html; charset=utf-8",
     });
-    page.once("close", () => {
-      release();
-      server.close();
-    });
-    await new Promise<void>((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", resolve);
-    });
-    const address = server.address();
-    if (!address || typeof address === "string") {
-      throw new Error("Missing test port");
-    }
-    await page.route(
-      (url) => url.pathname === "/",
-      (route) => route.continue({ url: `http://127.0.0.1:${address.port}/` }),
-      { times: 1 }
-    );
-  } else {
-    const asset =
-      point === "start"
-        ? "**"
-        : point === "entry"
-          ? "chunks/pages/index-*.js"
-          : `*/${point}.js`;
-    await page.route(`**/_next/static/${asset}`, async (route) => {
-      pending = true;
-      await promise;
+    response.write(source.slice(0, offset));
+    pending = true;
+    promise.then(() => {
       pending = false;
-      await (interrupt ? route.abort() : route.continue());
+      response.end(interrupt ? "" : source.slice(offset));
     });
+  });
+  page.once("close", () => {
+    release();
+    server.close();
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("Missing test port");
   }
+  await page.route(
+    (url) => url.pathname === "/",
+    (route) => route.continue({ url: `http://127.0.0.1:${address.port}/` }),
+    { times: 1 }
+  );
   return { pending: () => pending, release };
 };
 
 // 为内嵌样式的页面另加真实的延迟样式，复用启动脚本对必需样式的检查。
 export const addLateStyles = async (page: Page): Promise<void> => {
-  if (!process.env.PUBLIC_DEPLOYMENT) return;
   await page.addInitScript(() => {
     const observer = new MutationObserver(() => {
       const style = document.querySelector<HTMLStyleElement>(

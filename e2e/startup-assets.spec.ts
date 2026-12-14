@@ -31,11 +31,9 @@ for (const ratio of [1, 2, 3]) {
       const original = await request.get(expectedPath);
       expect(original.ok()).toBe(true);
       expect(src).toBe(
-        process.env.PUBLIC_DEPLOYMENT
-          ? `data:image/webp;base64,${(await original.body()).toString("base64")}`
-          : new URL(expectedPath, page.url()).href
+        `data:image/webp;base64,${(await original.body()).toString("base64")}`
       );
-      expect(requested.has(expectedPath)).toBe(!process.env.PUBLIC_DEPLOYMENT);
+      expect(requested.has(expectedPath)).toBe(false);
       const favicon = page.locator('link[rel="icon"]');
       await expect(favicon).toHaveAttribute(
         "href",

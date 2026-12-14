@@ -52,7 +52,7 @@ server/.runtime/
 !public/Users/Public/Desktop/Browser.url
 !public/Users/Public/Desktop/Portfolio.url
 
-# Generated public snapshots for visitor-only releases
+# Generated public snapshots
 public/content/
 
 # Local parallel workflow state and Python caches

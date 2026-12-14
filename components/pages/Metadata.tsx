@@ -2,45 +2,9 @@ import site from "lifeos.json";
 import Head from "next/head";
 import { useCursor } from "components/pages/hooks/useCursor";
 import { useFaviconAndTitle } from "components/pages/hooks/useFaviconAndTitle";
-import { STATIC_CONTENT } from "components/system/LifeOS/deployment";
-import desktopIcons from "public/.index/desktopIcons.json";
-import { HIGH_PRIORITY_ELEMENT, PACKAGE_DATA } from "utils/constants";
-import {
-  getExtension,
-  getMimeType,
-  imageSrcs,
-  isDynamicIcon,
-} from "utils/functions";
+import { PACKAGE_DATA } from "utils/constants";
 
 const { alias, author, description } = PACKAGE_DATA;
-
-const PreloadIcons: FC = () => (
-  <>
-    {desktopIcons.map((icon) => {
-      const isSubIcon = icon.includes("/16x16/");
-      const dynamicIcon = !isSubIcon && isDynamicIcon(icon);
-      const extension = getExtension(icon);
-
-      return (
-        <link
-          key={icon}
-          as="image"
-          href={dynamicIcon || isSubIcon ? undefined : icon}
-          imageSrcSet={
-            dynamicIcon
-              ? imageSrcs(icon, 48, extension)
-              : isSubIcon
-                ? imageSrcs(icon.replace("16x16/", ""), 16, extension)
-                : undefined
-          }
-          rel="preload"
-          type={getMimeType(extension)}
-          {...HIGH_PRIORITY_ELEMENT}
-        />
-      );
-    })}
-  </>
-);
 
 const Metadata: FC = () => {
   const { Favicon, title } = useFaviconAndTitle();
@@ -61,7 +25,6 @@ const Metadata: FC = () => {
       <meta content={author.url} property="og:url" />
       <meta content={`${author.url}${site.icon}`} property="og:image" />
       <meta content={description} property="og:description" />
-      {!STATIC_CONTENT && <PreloadIcons />}
       {useCursor()}
     </Head>
   );

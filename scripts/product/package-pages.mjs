@@ -12,9 +12,7 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const out = resolve(root, "out");
-const site = JSON.parse(
-  readFileSync(resolve(root, "lifeos.json"), "utf8")
-);
+const site = JSON.parse(readFileSync(resolve(root, "lifeos.json"), "utf8"));
 for (const file of [
   "content/profile.json",
   "content/projects.json",
@@ -40,16 +38,13 @@ inspect(out);
 assert.ok(bytes < 1024 ** 3, "Pages artifact must stay below 1 GiB");
 writeFileSync(resolve(out, ".nojekyll"), "");
 writeFileSync(resolve(out, "CNAME"), new URL(site.url).hostname + "\n");
-const commit = execFileSync("git", ["rev-parse", "HEAD"], {
-  cwd: root,
-  encoding: "utf8",
-}).trim();
-const dirty = Boolean(
-  execFileSync("git", ["status", "--porcelain"], {
-    cwd: root,
-    encoding: "utf8",
-  }).trim()
-);
+// Docker 构建上下文不含 .git。此类本地输出可以预览，但不能作为发布凭据。
+const git = (...args) =>
+  execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+const commit = existsSync(resolve(root, ".git"))
+  ? git("rev-parse", "HEAD")
+  : null;
+const dirty = !commit || Boolean(git("status", "--porcelain"));
 if (process.env.CI)
   assert.equal(dirty, false, "Publish only committed sources");
 writeFileSync(
@@ -58,7 +53,7 @@ writeFileSync(
     {
       commit,
       dirty,
-      mode: "visitor",
+      mode: "static",
       builtAt: new Date().toISOString(),
       bytes,
     },
@@ -66,4 +61,4 @@ writeFileSync(
     2
   ) + "\n"
 );
-console.log(JSON.stringify({ mode: "visitor", bytes, commit }));
+console.log(JSON.stringify({ mode: "static", bytes, commit }));

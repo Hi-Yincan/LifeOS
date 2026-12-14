@@ -125,10 +125,7 @@ const Portfolio = ({ id }: ComponentProcessProps): React.ReactNode => {
     // eslint-disable-next-line react/set-state-in-effect -- 用户重试时重置读取状态。
     setErrorMessage("");
     setLoading(true);
-    Promise.all([
-      request<Project[]>("/api/projects"),
-      request<Profile>("/api/profile"),
-    ])
+    Promise.all([request("projects"), request("profile")])
       .then(([projects, person]) => {
         if (valid) {
           setItems(projects);

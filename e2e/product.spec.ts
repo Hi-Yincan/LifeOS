@@ -311,11 +311,7 @@ test("retired browser identity keeps the same portfolio and cannot reveal manage
         contentReads.map((request) => new URL(request.url()).pathname)
       ),
     ].sort()
-  ).toEqual(
-    process.env.PUBLIC_DEPLOYMENT
-      ? ["/content/profile.json", "/content/projects.json"]
-      : ["/api/profile", "/api/projects"]
-  );
+  ).toEqual(["/content/profile.json", "/content/projects.json"]);
   const headers = await Promise.all(
     contentReads.map((request) => request.allHeaders())
   );
@@ -330,9 +326,7 @@ test("retired browser identity keeps the same portfolio and cannot reveal manage
 test("retired endpoints reject old credentials and never change public content", async ({
   request,
 }) => {
-  const paths = process.env.PUBLIC_DEPLOYMENT
-    ? ["/content/projects.json", "/content/profile.json"]
-    : ["/api/projects", "/api/profile"];
+  const paths = ["/content/projects.json", "/content/profile.json"];
   const readSnapshot = async (
     path: string,
     headers: Record<string, string> = {}
@@ -385,9 +379,7 @@ test("retired endpoints reject old credentials and never change public content",
   );
   for (const { method, response } of attempts) {
     expect(response.status()).toBe(
-      process.env.PUBLIC_DEPLOYMENT && !["GET", "HEAD"].includes(method)
-        ? 501
-        : 404
+      ["GET", "HEAD"].includes(method) ? 404 : 501
     );
     expect(response.headers()["set-cookie"]).toBeUndefined();
   }

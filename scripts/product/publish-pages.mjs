@@ -18,7 +18,7 @@ const { values, positionals } = parseArgs({
 if (values.help) {
   console.log(`node scripts/product/publish-pages.mjs <LifeOS 40 位 SHA> [--pin] [--deploy] [--rebuild]
 默认只验证发布仓库当前固定的版本。--pin 允许创建并合并仅更新 deployment.json 的 PR。
---deploy 允许上线。--rebuild 强制执行完整访客构建与测试。`);
+--deploy 允许上线。--rebuild 强制重新构建站点并运行完整测试。`);
   process.exit(0);
 }
 
@@ -202,7 +202,7 @@ for (let attempt = 0; attempt < 24; attempt++) {
     assert.equal(release.publisher.commit, config);
     assert.equal(release.commit, commit);
     assert.equal(release.dirty, false);
-    assert.equal(release.mode, "visitor");
+    assert.equal(release.mode, "static");
     console.log(`hyc.ac 已确认发布 ${commit}，配置 ${config}。`);
     process.exit(0);
   }

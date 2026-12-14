@@ -10,7 +10,7 @@ const { getSupportedPixelRatios } = createRequire(import.meta.url)(
   "../../utils/iconSizes.ts"
 );
 
-// 只处理访客版首页。先保留原有启动界面和控制脚本，再按 Next 的顺序执行桌面代码。
+// 保留首页的启动界面和控制脚本，再按 Next 的顺序执行桌面代码。
 const read = (path) => readFileSync(path, "utf8");
 const readJSON = (path) => JSON.parse(read(path));
 const file = "out/index.html";

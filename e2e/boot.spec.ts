@@ -59,9 +59,7 @@ for (const manifest of ["_ssgManifest", "_buildManifest"] as const) {
       await expect(
         page.getByRole("dialog", { name: deepLink ? "Dashboard" : "Portfolio" })
       ).toBeFocused();
-      expect(await page.evaluate(() => document.readyState)).toBe(
-        process.env.PUBLIC_DEPLOYMENT ? "loading" : "interactive"
-      );
+      expect(await page.evaluate(() => document.readyState)).toBe("loading");
       expect(pending()).toBe(true);
     } finally {
       release();
@@ -185,23 +183,16 @@ test("startup waits for the desktop icon to load and decode", async ({
   page,
 }) => {
   const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
-  if (process.env.PUBLIC_DEPLOYMENT) {
-    await page.exposeFunction("waitForIcon", () => blocked);
-    await page.addInitScript(() => {
-      const { decode: nativeDecode } = HTMLImageElement.prototype;
-      HTMLImageElement.prototype.decode = async function decode() {
-        if (this.closest('button[aria-label="Portfolio"]')) {
-          await window.waitForIcon();
-        }
-        await nativeDecode.call(this);
-      };
-    });
-  } else {
-    await page.route("**/System/Icons/*/lifeos-avatar.webp", async (route) => {
-      await blocked;
-      await route.continue();
-    });
-  }
+  await page.exposeFunction("waitForIcon", () => blocked);
+  await page.addInitScript(() => {
+    const { decode: nativeDecode } = HTMLImageElement.prototype;
+    HTMLImageElement.prototype.decode = async function decode() {
+      if (this.closest('button[aria-label="Portfolio"]')) {
+        await window.waitForIcon();
+      }
+      await nativeDecode.call(this);
+    };
+  });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#lifeos-boot-status")).toHaveText(
     "Preparing desktop…"
@@ -303,7 +294,7 @@ test("long waits offer recovery without opening an unfinished desktop", async ({
   await page.clock.install();
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.locator("#lifeos-boot")).toBeVisible();
-  await page.clock.fastForward(21000);
+  await page.clock.fastForward(5000);
   await expect(page.getByRole("status")).toContainText(
     "Still loading resources"
   );
