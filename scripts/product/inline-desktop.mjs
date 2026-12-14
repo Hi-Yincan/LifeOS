@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { basename, dirname, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { defaultTreeAdapter as tree, html, parse, serialize } from "parse5";
+import { desktopRecovery } from "./desktop-recovery.mjs";
 
 const { getSupportedPixelRatios } = createRequire(import.meta.url)(
   "../../utils/iconSizes.ts"
@@ -62,10 +63,9 @@ const resources = JSON.stringify({ icons, galaxyWorker }).replaceAll(
   "\\u003c"
 );
 assert.ok(body.childNodes.some((node) => attr(node, "id") === "__NEXT_DATA__"));
-tree.appendChild(
-  body,
-  element("script", "Object.assign(window.LifeOSBoot," + resources + ")")
-);
+const payload = [
+  { code: "Object.assign(window.LifeOSBoot," + resources + ")" },
+];
 
 const { pages, lowPriorityFiles } = readJSON(".next/build-manifest.json");
 const expected = new Set([
@@ -77,12 +77,7 @@ const scripts = [];
 const appendScript = (path) => {
   assert.match(path, /^static\/[\w./-]+\.js$/);
   const src = "/_next/" + path;
-  tree.appendChild(
-    body,
-    element("script", read(join("out", src)), [
-      { name: "data-boot-src", value: src },
-    ])
-  );
+  payload.push({ code: read(join("out", src)), src });
 };
 for (const node of [...head.childNodes]) {
   const src = attr(node, "src");
@@ -132,8 +127,19 @@ for (const path of new Set(fallback.flatMap(([, entry]) => entry.files)))
 assert.deepEqual(scripts.slice(-lowPriorityFiles.length), lowPriorityFiles);
 for (const path of scripts.slice(0, -lowPriorityFiles.length))
   appendScript(path);
-tree.appendChild(body, element("script", "window.LifeOSBoot.entryLoaded=true"));
+payload.push({ code: "window.LifeOSBoot.entryLoaded=true" });
 for (const path of lowPriorityFiles) appendScript(path);
+
+const parts = payload.map(
+  ({ code }, index) => `window.LifeOSBoot.run(${index},function(){${code}\n});`
+);
+tree.appendChild(body, element("script", await desktopRecovery(parts)));
+parts.forEach((code, index) => {
+  const attrs = [{ name: "data-boot-part", value: String(index) }];
+  const { src } = payload[index];
+  if (src) attrs.push({ name: "data-boot-src", value: src });
+  tree.appendChild(body, element("script", code, attrs));
+});
 
 const output = serialize(doc);
 const compressed = gzipSync(output).length;
