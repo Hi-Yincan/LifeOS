@@ -6,13 +6,13 @@
 
 - 将原 `Hi-Yincan/Hi-Yincan.github.io` 改名为 `Hi-Yincan/LifeOS`，保留仓库身份、提交、Issues、PR、标签、上游 ancestry。它仍是完整个人产品的唯一源码仓库。
 - 新建 `Hi-Yincan/Hi-Yincan.github.io`，作为组织 Pages 入口，保存 `deployment.json`、发布工作流与说明。
-- 发布配置使用固定的 LifeOS 完整 40 位提交 SHA。CI 临时检出源码并构建，不采用模板、Git submodule、移动 main 或复制源码来同步。
+- 发布配置固定 LifeOS 完整 40 位提交 SHA。优先复用这个提交在源码仓库 main 通过验收的访客产物，必要时检出精确源码重建。
 - LifeOS 保留 Product checks 和上游检查，移除直接生产部署工作流。发布仓库仅手动发布 main 中已提交的版本配置；普通源码 push 不触发上线。
 - hyc.ac 及现有 DNS 不变；发布仓库持有 Pages 自定义域名，保持 blog/gallery 项目站的路径关系。
 
 ## 发布与责任边界
 
-发布工作流验证配置，检出精确源码，安装固定 Node/Yarn，按原有标准完成访客构建、lint、单元/服务/浏览器测试，仅上传 `out/`。Pages 权限只给予部署 job，构建 job 只有 contents:read；读取公开 LifeOS 不需要额外的长期 token。
+访客构建、lint、单元、服务和浏览器测试在 LifeOS main 执行。发布工作流校验固定版本和成功运行的产物，只上传 `out/`。产物缺失或过期可完整重建。Pages 权限只给予部署 job，构建 job 只有 contents:read 和 actions:read。读取公开 LifeOS 不需要额外的长期 token。命令与核对规则见 [Pages 发布手册](pages.md)。
 
 `release.json` 保留 LifeOS SHA，并追加发布仓库及其配置 SHA，便于从网页反查两个版本。发布流程可选择只验证构建而不部署；构建失败不替换线上站点。
 

@@ -41,7 +41,9 @@ yarn upstream:check
 
 `node scripts/product/build.mjs --public` 生成 Pages 静态展示版，作品集读取公开快照，不读取 `server/.runtime`。默认 `yarn build` 使用本地只读 API。两种模式都没有站点登录、管理员会话或内容编辑；看板目前继续使用明确标记的合成数据。
 
-源码、Issues 和 PR 统一在 `Hi-Yincan/LifeOS` 维护；`Hi-Yincan/Hi-Yincan.github.io` 仅保存发布配置和工作流，不使用模板或 Git submodule。发布仓库的 `deployment.json` 固定 LifeOS 的完整提交 SHA；在该仓库 main 手动执行 `Publish visitor OS`，临时检出指定源码、构建、测试、上传包含 `.index` 的产物，再部署到 hyc.ac。推送代码不会自动上线。作品内容更新目前需修改已提交的 `server/content/seed.json` 中明确 published=true 的内容并重新发布；独立源管理、公开数据出口和自动更新仅完成方案研究。
+源码、Issues 和 PR 统一在 `Hi-Yincan/LifeOS` 维护。`Hi-Yincan/Hi-Yincan.github.io` 保存发布配置和工作流，`deployment.json` 固定 LifeOS 的完整提交 SHA。发布仓库优先复用该提交在 main 通过完整验收的访客产物。旧版本或过期产物按固定 SHA 重新构建与测试。推送代码不会自动上线。作品内容更新目前需修改已提交的 `server/content/seed.json` 中明确 published=true 的内容并重新发布。独立源管理、公开数据出口和自动更新仅完成方案研究。
+
+已登录 GitHub CLI 的维护者可以运行 `node scripts/product/publish-pages.mjs <完整源码SHA>` 验证已固定的版本。显式加 `--pin` 会创建并合并更新发布版本的 PR，加 `--deploy` 才会部署到 hyc.ac。仅在获得相应授权后使用这两个选项。
 
 发布步骤、限制与回退见 [Pages 发布手册](specs/deployment/pages.md)。
 
