@@ -1,3 +1,5 @@
+import { STATIC_CONTENT } from "components/system/LifeOS/deployment";
+
 export type BootStage =
   "desktop" | "session" | "styles" | "taskbar" | "wallpaper";
 export const BOOT_READY_EVENT = "lifeos-boot-ready";
@@ -6,7 +8,10 @@ declare global {
   interface Window {
     LifeOSBoot?: {
       complete: (stage: BootStage) => void;
+      entryLoaded?: boolean;
       fail: () => void;
+      galaxyWorker?: string;
+      icons?: Record<string, Record<number, string>>;
       ready: boolean;
       stylesReady: Promise<void>;
     };
@@ -104,8 +109,13 @@ export const bootScript = `
       status.textContent = zh ? "仍在加载资源，网络较慢时可能需要更久。" : "Still loading resources. This may take longer on a slow connection.";
       retry.hidden = false;
     }
-  }, 20000);
+  }, ${STATIC_CONTENT ? 5000 : 20000});
   window.LifeOSBoot = { complete: complete, fail: fail, ready: false, stylesReady: stylesReady };
+  if (${STATIC_CONTENT}) {
+    document.addEventListener("DOMContentLoaded", function () {
+      if (!window.LifeOSBoot.entryLoaded) fail();
+    }, { once: true });
+  }
   document.addEventListener("keydown", stopKeyPropagation, true);
   document.addEventListener("error", resourceError, true);
   document.addEventListener("load", loadStyles, true);

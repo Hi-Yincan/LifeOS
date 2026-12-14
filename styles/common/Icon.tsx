@@ -2,10 +2,6 @@ import { basename } from "path";
 import { useEffect, useState } from "react";
 import styled from "styled-components";
 import {
-  MAX_RES_ICON_OVERRIDE,
-  SUPPORTED_ICON_PIXEL_RATIOS,
-} from "utils/constants";
-import {
   cleanUpBufferUrl,
   createFallbackSrcSet,
   getExtension,
@@ -15,8 +11,10 @@ import {
   isDynamicIcon,
   supportsWebp,
 } from "utils/functions";
+import { getSupportedPixelRatios } from "utils/iconSizes";
 
 export type IconProps = {
+  $desktop?: boolean;
   $eager?: boolean;
   $moving?: boolean;
   displaySize?: number;
@@ -55,40 +53,11 @@ const StyledIcon = styled.img.attrs<StyledIconProps>(
   visibility: ${({ $loaded }) => ($loaded ? "visible" : "hidden")};
 `;
 
-const supportedPixelRatios = new Map<string, number[]>();
-
-const getSupportedPixelRatios = (
-  imagePath: string,
-  extension: string
-): number[] => {
-  if (supportedPixelRatios.has(imagePath)) {
-    const cachedEntry = supportedPixelRatios.get(imagePath);
-
-    if (cachedEntry) return cachedEntry;
-  }
-
-  let ratios = SUPPORTED_ICON_PIXEL_RATIOS;
-  const iconOverride = MAX_RES_ICON_OVERRIDE[basename(imagePath, extension)];
-
-  if (iconOverride) {
-    const [expectedSize, maxIconSize] = iconOverride;
-
-    if (expectedSize && maxIconSize) {
-      const maxRatio = Math.floor(maxIconSize / expectedSize);
-
-      ratios = SUPPORTED_ICON_PIXEL_RATIOS.filter((ratio) => ratio <= maxRatio);
-    }
-  }
-
-  supportedPixelRatios.set(imagePath, ratios);
-
-  return ratios;
-};
-
 const Icon: FCWithRef<
   HTMLImageElement,
   IconProps & Omit<React.ImgHTMLAttributes<HTMLImageElement>, "src">
 > = ({
+  $desktop = false,
   alt = "",
   displaySize = 0,
   imgSize = 0,
@@ -136,13 +105,24 @@ const Icon: FCWithRef<
   const imgSrc =
     isDynamic && !supportsWebp() ? src.replace(getExtension(src), ".png") : src;
   const srcExt = getExtension(imgSrc);
+  const embedded =
+    $desktop &&
+    imgSize === 48 &&
+    failedUrls.length === 0 &&
+    typeof window !== "undefined"
+      ? window.LifeOSBoot?.icons?.[src]
+      : undefined;
+  const embeddedSrc = imgSrc === src ? embedded?.[1] : undefined;
 
   return (
     <picture>
       {!singleSrc &&
         isDynamic &&
-        getSupportedPixelRatios(imgSrc, srcExt).map((ratio) => {
-          const srcSet = imageSrc(imgSrc, imgSize, ratio, srcExt);
+        getSupportedPixelRatios(basename(imgSrc, srcExt)).map((ratio) => {
+          const inline = embedded?.[ratio];
+          const srcSet = inline
+            ? inline + (ratio > 1 ? ` ${ratio}x` : "")
+            : imageSrc(imgSrc, imgSize, ratio, srcExt);
           const mediaRatio = ratio - 0.99;
 
           if (
@@ -162,7 +142,7 @@ const Icon: FCWithRef<
                   : undefined
               }
               srcSet={srcSet}
-              type={getMimeType(srcExt)}
+              type={getMimeType(inline ? getExtension(src) : srcExt)}
             />
           );
         })}
@@ -173,10 +153,12 @@ const Icon: FCWithRef<
         onError={onError}
         onLoad={onLoadHandler}
         src={
-          isDynamic ? imageSrc(imgSrc, imgSize, 1, srcExt) : src || undefined
+          embeddedSrc ||
+          (isDynamic ? imageSrc(imgSrc, imgSize, 1, srcExt) : src) ||
+          undefined
         }
         srcSet={
-          !singleSrc && isDynamic
+          !embeddedSrc && !singleSrc && isDynamic
             ? imageSrcs(imgSrc, imgSize, srcExt, failedUrls) ||
               (failedUrls.length === 0
                 ? ""

@@ -125,6 +125,7 @@ const SubIcon: FC<SubIconProps> = ({
 
   return (
     <Icon
+      $desktop={isDesktop}
       $eager={isDesktop || icon === SHORTCUT_ICON}
       alt={alt}
       src={icon}

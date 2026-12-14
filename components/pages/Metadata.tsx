@@ -2,6 +2,7 @@ import site from "lifeos.json";
 import Head from "next/head";
 import { useCursor } from "components/pages/hooks/useCursor";
 import { useFaviconAndTitle } from "components/pages/hooks/useFaviconAndTitle";
+import { STATIC_CONTENT } from "components/system/LifeOS/deployment";
 import desktopIcons from "public/.index/desktopIcons.json";
 import { HIGH_PRIORITY_ELEMENT, PACKAGE_DATA } from "utils/constants";
 import {
@@ -60,7 +61,7 @@ const Metadata: FC = () => {
       <meta content={author.url} property="og:url" />
       <meta content={`${author.url}${site.icon}`} property="og:image" />
       <meta content={description} property="og:description" />
-      <PreloadIcons />
+      {!STATIC_CONTENT && <PreloadIcons />}
       {useCursor()}
     </Head>
   );

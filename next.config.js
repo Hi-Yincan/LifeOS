@@ -61,7 +61,22 @@ const nextConfig = {
     "nostr-tools",
     "prettier",
   ],
-  webpack: (config) => {
+  webpack: (config, { dev, isServer }) => {
+    if (
+      !dev &&
+      !isServer &&
+      process.env.NEXT_PUBLIC_CONTENT_MODE === "static"
+    ) {
+      // 内嵌的银河 worker 使用 blob URL，渲染器须随 worker 一起交付。
+      const { splitChunks } = config.optimization;
+      const includeChunk = splitChunks.chunks;
+      if (typeof includeChunk !== "function") {
+        throw new Error("Expected a Next.js client chunk filter");
+      }
+      splitChunks.chunks = (/** @type {import("webpack").Chunk} */ chunk) =>
+        chunk.name !== "Wallpaper (Galaxy)" && includeChunk(chunk);
+    }
+
     config.plugins.push(
       new webpack.NormalModuleReplacementPlugin(/node:/, (resource) => {
         const mod = resource.request.replace(/^node:/, "");

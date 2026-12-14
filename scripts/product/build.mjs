@@ -20,6 +20,7 @@ if (existsSync(resolve(root, 'public/private'))) run('scripts/fs2json.js', ['--o
 run('node_modules/next/dist/bin/next', ['build', '--webpack']);
 run('scripts/minifyHtml.js');
 run('scripts/minifyJs.js');
+if (publicRelease) run('scripts/product/inline-desktop.mjs');
 run('scripts/product/audit-site.mjs');
 if (publicRelease) run('scripts/product/package-pages.mjs');
 for (const file of ['.next', '.swc', 'tsconfig.tsbuildinfo']) rmSync(resolve(root, file), { recursive: true, force: true });

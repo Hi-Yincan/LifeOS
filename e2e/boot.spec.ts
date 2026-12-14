@@ -1,4 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
+import { addLateStyles, pauseBoot } from "e2e/bootDelivery";
+
+declare global {
+  interface Window {
+    waitForGalaxy: () => Promise<void>;
+    waitForIcon: () => Promise<void>;
+  }
+}
 
 const fontPath =
   "/Program%20Files/kiwiirc/static/fonts/fontawesome-webfont.af7ae505.woff2";
@@ -6,11 +14,7 @@ const fontPath =
 test("startup paints before application scripts and styles arrive", async ({
   page,
 }, testInfo) => {
-  const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
-  await page.route("**/_next/static/**", async (route) => {
-    await blocked;
-    await route.continue();
-  });
+  const { release } = await pauseBoot(page);
   await page.goto("/", { waitUntil: "commit" });
   const boot = page.locator("#lifeos-boot");
   await expect(boot).toBeVisible();
@@ -31,18 +35,11 @@ test("startup paints before application scripts and styles arrive", async ({
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
-for (const manifest of ["_ssgManifest", "_buildManifest"]) {
+for (const manifest of ["_ssgManifest", "_buildManifest"] as const) {
   test(`desktop is interactive while ${manifest} is pending`, async ({
     page,
   }) => {
-    const { promise: blocked, resolve: release } =
-      Promise.withResolvers<void>();
-    let pending = false;
-    await page.route(`**/_next/static/*/${manifest}.js`, async (route) => {
-      pending = true;
-      await blocked;
-      await route.continue();
-    });
+    const { pending, release } = await pauseBoot(page, manifest);
     const deepLink = manifest === "_buildManifest";
     try {
       await page.goto(deepLink ? "/?app=Dashboard" : "/", {
@@ -51,7 +48,7 @@ for (const manifest of ["_ssgManifest", "_buildManifest"]) {
       await expect(page.locator('[data-boot-icon-ready="true"]')).toHaveCount(
         6
       );
-      expect(pending).toBe(true);
+      expect(pending()).toBe(true);
       await expect(page.locator("#lifeos-boot")).toBeHidden();
       await expect(page.locator("#lifeos-root")).not.toHaveAttribute("inert");
       if (!deepLink) {
@@ -63,8 +60,9 @@ for (const manifest of ["_ssgManifest", "_buildManifest"]) {
         page.getByRole("dialog", { name: deepLink ? "Dashboard" : "Portfolio" })
       ).toBeFocused();
       expect(await page.evaluate(() => document.readyState)).toBe(
-        "interactive"
+        process.env.PUBLIC_DEPLOYMENT ? "loading" : "interactive"
       );
+      expect(pending()).toBe(true);
     } finally {
       release();
       await page.unrouteAll({ behavior: "wait" });
@@ -103,6 +101,7 @@ const addDesktopFont = async (
   page: Page,
   styles?: Promise<void>
 ): Promise<void> => {
+  await addLateStyles(page);
   await page.route("**/_next/static/css/*.css", async (route) => {
     const response = await route.fetch();
     await styles;
@@ -170,12 +169,8 @@ test("a failed desktop font offers a retry and recovers on reload", async ({
 test("startup stays within an iPad viewport and enters as soon as resources arrive", async ({
   page,
 }, testInfo) => {
-  const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
+  const { release } = await pauseBoot(page);
   await page.setViewportSize({ height: 1024, width: 768 });
-  await page.route("**/_next/static/**", async (route) => {
-    await blocked;
-    await route.continue();
-  });
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.locator("#lifeos-boot")).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("startup-ipad.png") });
@@ -186,12 +181,27 @@ test("startup stays within an iPad viewport and enters as soon as resources arri
   await expect(page.locator("#lifeos-boot")).toBeHidden({ timeout: 20000 });
 });
 
-test("startup waits for the desktop icon download", async ({ page }) => {
+test("startup waits for the desktop icon to load and decode", async ({
+  page,
+}) => {
   const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
-  await page.route("**/System/Icons/*/lifeos-avatar.webp", async (route) => {
-    await blocked;
-    await route.continue();
-  });
+  if (process.env.PUBLIC_DEPLOYMENT) {
+    await page.exposeFunction("waitForIcon", () => blocked);
+    await page.addInitScript(() => {
+      const { decode: nativeDecode } = HTMLImageElement.prototype;
+      HTMLImageElement.prototype.decode = async function decode() {
+        if (this.closest('button[aria-label="Portfolio"]')) {
+          await window.waitForIcon();
+        }
+        await nativeDecode.call(this);
+      };
+    });
+  } else {
+    await page.route("**/System/Icons/*/lifeos-avatar.webp", async (route) => {
+      await blocked;
+      await route.continue();
+    });
+  }
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#lifeos-boot-status")).toHaveText(
     "Preparing desktop…"
@@ -212,6 +222,7 @@ test("startup waits for the desktop icon download", async ({ page }) => {
 test("application styles remain required after scripts initialize the desktop", async ({
   page,
 }) => {
+  await addLateStyles(page);
   const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
   await page.route("**/_next/static/css/**", async (route) => {
     await blocked;
@@ -229,22 +240,31 @@ test("application styles remain required after scripts initialize the desktop", 
 test("startup waits for the wallpaper worker to render", async ({ page }) => {
   const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
   let workerRequests = 0;
+  await page.exposeFunction("waitForGalaxy", () => {
+    workerRequests += 1;
+    return blocked;
+  });
   await page.addInitScript(() => {
     const NativeWorker = window.Worker;
     window.Worker = class extends NativeWorker {
       public constructor(scriptURL: string | URL, options?: WorkerOptions) {
-        const url = new URL(scriptURL, location.href);
+        super(scriptURL, options);
         if (options?.name === "Wallpaper (Galaxy)") {
-          url.searchParams.set("boot-worker", "wallpaper");
+          const ready = window.waitForGalaxy();
+          this.postMessage = (
+            message: unknown,
+            transfers?: StructuredSerializeOptions | Transferable[]
+          ) => {
+            ready.then(() =>
+              super.postMessage(
+                message,
+                Array.isArray(transfers) ? { transfer: transfers } : transfers
+              )
+            );
+          };
         }
-        super(url, options);
       }
     };
-  });
-  await page.route("**/*boot-worker=wallpaper", async (route) => {
-    workerRequests += 1;
-    await blocked;
-    await route.continue();
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.locator("#lifeos-boot-status")).toHaveText(
@@ -261,27 +281,26 @@ test("startup waits for the wallpaper worker to render", async ({ page }) => {
 test("failed application resources keep the gate closed and allow reload", async ({
   page,
 }) => {
-  await page.route("**/_next/static/chunks/pages/index-*.js", (route) =>
-    route.abort()
-  );
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  const { release } = await pauseBoot(page, "entry", "truncate");
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.locator("#lifeos-boot")).toBeVisible();
+  release();
   await expect(page.getByRole("status")).toContainText("could not load");
   await expect(page.locator("#lifeos-root")).toHaveAttribute("inert", "");
-  await page.unroute("**/_next/static/chunks/pages/index-*.js");
+  await page.unrouteAll({ behavior: "wait" });
   await page.getByRole("link", { exact: true, name: "Reload" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#lifeos-boot")).toBeHidden({ timeout: 20000 });
+  await expect(
+    page.getByRole("button", { exact: true, name: "Portfolio" })
+  ).toBeVisible();
 });
 
 test("long waits offer recovery without opening an unfinished desktop", async ({
   page,
 }) => {
-  const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
+  const { release } = await pauseBoot(page);
   await page.clock.install();
-  await page.route("**/_next/static/**", async (route) => {
-    await blocked;
-    await route.continue();
-  });
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.locator("#lifeos-boot")).toBeVisible();
   await page.clock.fastForward(21000);
@@ -298,6 +317,8 @@ test("long waits offer recovery without opening an unfinished desktop", async ({
   );
   release();
   await page.unrouteAll({ behavior: "wait" });
+  await expect(page.locator("#lifeos-boot")).toBeHidden({ timeout: 20000 });
+  await expect(page.locator("#lifeos-root")).not.toHaveAttribute("inert");
 });
 
 test.describe("Chinese startup and reduced motion", () => {
@@ -310,18 +331,13 @@ test.describe("Chinese startup and reduced motion", () => {
   test("uses saved language immediately and fits a phone", async ({
     page,
   }, testInfo) => {
-    const { promise: blocked, resolve: release } =
-      Promise.withResolvers<void>();
+    const { release } = await pauseBoot(page, "start", "truncate");
     await page.addInitScript(() =>
       localStorage.setItem(
         "hyc.preferences.v1",
         JSON.stringify({ language: "zh" })
       )
     );
-    await page.route("**/_next/static/**", async (route) => {
-      await blocked;
-      await route.abort();
-    });
     await page.goto("/", { waitUntil: "commit" });
     await expect(page.getByRole("status")).toHaveText("正在启动系统…");
     expect(
