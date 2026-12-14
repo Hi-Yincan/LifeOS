@@ -48,7 +48,7 @@ node scripts/product/publish-pages.mjs "$SOURCE_SHA" --pin --deploy
 
 ### 缓存与验证
 
-工作流缓存 Yarn 下载和锁定版本的 Chromium 无头浏览器。在 GitHub 托管的 Ubuntu 上只安装测试使用的 Chromium headless shell。如果运行环境变化后缺少系统库，浏览器无法启动时检查会失败。
+工作流按系统、架构、Node、Yarn、依赖清单、锁文件和本地依赖包精确匹配项目依赖，命中后仍执行冻结锁文件的安装检查。浏览器按 Playwright 版本清单缓存。在 GitHub 托管的 Ubuntu 上只安装测试使用的 Chromium headless shell。如果运行环境变化后缺少系统库，浏览器无法启动时检查会失败。
 
 `LIFEOS_MINIFY_CACHE=1` 允许复用 `public/Program Files` 和 `public/System` 下静态脚本的压缩结果。缓存按 Node 版本、压缩脚本、锁文件与源码内容隔离，损坏的条目会报告并重新压缩。Next 代码、内联 Worker、内容导出和索引每次重新生成。缓存位于 `.cache/terser`，不进入 `out/`。本地默认关闭。
 
