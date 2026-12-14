@@ -89,14 +89,21 @@ function watchDesktop(boot, path, hash, size, length) {
   };
   reuse().catch((error) => console.warn("Desktop cache unavailable", error));
 
-  const getPart = async (index, signal) => {
+  // 首字节迟到且浏览器估计还有带宽时才提前补读。带宽较低、未知或启用
+  // 省流量时仍等到原响应停顿。downlink 的单位是 Mbit/s。
+  const lateResponse =
+    navigator.connection?.downlink >= 0.5 &&
+    !navigator.connection.saveData &&
+    performance.getEntriesByType("navigation")[0]?.responseStart >= 4000;
+
+  const getPart = async (index, signal, headerTimer) => {
     const response = await fetch(path + "/part-" + index + ".json", {
       credentials: "omit",
       mode: "same-origin",
       redirect: "error",
       referrerPolicy: "no-referrer",
       signal,
-    });
+    }).finally(() => clearTimeout(headerTimer));
     if (!response.ok) throw new Error("Desktop recovery " + response.status);
     const text = await response.json();
     if (
@@ -110,12 +117,18 @@ function watchDesktop(boot, path, hash, size, length) {
 
   // 每段只为网络中断或首次传输超时再试一次。格式或校验错误不重试。
   const download = async (index, signal) => {
+    const headers = new AbortController();
     const attempt =
       AbortSignal.any && AbortSignal.timeout
-        ? AbortSignal.any([signal, AbortSignal.timeout(8000)])
+        ? AbortSignal.any([signal, headers.signal, AbortSignal.timeout(8000)])
         : signal;
+    // 只缩短首个补读请求完全没有收到响应头的等待时间。
+    const headerTimer =
+      lateResponse && attempt !== signal
+        ? setTimeout(() => headers.abort(), 3000)
+        : undefined;
     try {
-      return await getPart(index, attempt);
+      return await getPart(index, attempt, headerTimer);
     } catch (error) {
       if (
         signal.aborted ||
@@ -147,16 +160,25 @@ function watchDesktop(boot, path, hash, size, length) {
   };
 
   let previous = "0/0";
-  let changed = performance.now();
+  const started = performance.now();
+  let changed = started;
+  let checkLateResponse = lateResponse;
   watch = setInterval(() => {
+    const now = performance.now();
     const current = document.querySelector(
       'script[data-boot-part="' + next + '"]'
     );
     const progress = next + "/" + (current?.textContent.length || 0);
     if (previous !== progress) {
       previous = progress;
-      changed = performance.now();
-    } else if (performance.now() - changed >= 2000) {
+      changed = now;
+    }
+    const check = checkLateResponse && now - started >= 2000;
+    if (check) checkLateResponse = false;
+    // 仅在开始接收代码两秒后检查一次。用导航以来的实际耗时比较接收比例，
+    // 例如十秒时尚未收到一半。时间不参与桌面就绪判断。
+    const behind = check && received().length / length < now / 20000;
+    if (now - changed >= 2000 || behind) {
       clearInterval(watch);
       recovery = new AbortController();
       resume(recovery.signal).catch((error) => {

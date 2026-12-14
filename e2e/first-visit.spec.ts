@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { pauseBoot } from "e2e/bootDelivery";
 
@@ -34,6 +35,67 @@ test("a slow but progressing document does not start a second download", async (
   await expect(icon).toHaveAttribute("aria-pressed", "true");
   expect(requests).toEqual([]);
 });
+
+for (const { bandwidth, expected, mode } of [
+  { bandwidth: 80000, expected: 2, mode: "normal" },
+  { bandwidth: 45000, expected: 0, mode: "limited" },
+  { bandwidth: 80000, expected: 0, mode: "saveData" },
+  { bandwidth: 80000, expected: 0, mode: "unknown" },
+]) {
+  test(`a late first byte and slow body schedule ${expected} early requests with ${mode} connection`, async ({
+    page,
+  }) => {
+    if (mode === "saveData" || mode === "unknown") {
+      await page.addInitScript((saveData) => {
+        Object.defineProperty(navigator, "connection", {
+          value: saveData ? { downlink: 1, saveData } : undefined,
+        });
+      }, mode === "saveData");
+    }
+    // 只延迟首页首字节，此后持续交付正文。暂停补读，检查并发数。
+    await page.route("/", async (route) => {
+      await delay(4200);
+      await route.continue();
+    });
+    const pending = Promise.withResolvers<void>();
+    const requests: string[] = [];
+    await page.route(recoveryFile, async (route) => {
+      requests.push(route.request().url());
+      await pending.promise;
+      await route.continue();
+    });
+    const session = await page.context().newCDPSession(page);
+    await session.send("Network.emulateNetworkConditions", {
+      downloadThroughput: bandwidth,
+      latency: 100,
+      offline: false,
+      uploadThroughput: 500000,
+    });
+    try {
+      await page.goto("/", { waitUntil: "commit" });
+      await expect(page.getByRole("status")).toHaveText("Starting up…");
+      await expect(
+        page.locator('script[data-boot-src*="/main-"]')
+      ).toBeAttached({
+        timeout: 12000,
+      });
+      expect(await page.evaluate(() => document.readyState)).toBe("loading");
+      expect(requests).toHaveLength(expected);
+      expect(requests.some((url) => url.endsWith("/part-0.json"))).toBe(false);
+    } finally {
+      pending.resolve();
+      await session.send("Network.emulateNetworkConditions", {
+        downloadThroughput: -1,
+        latency: 0,
+        offline: false,
+        uploadThroughput: -1,
+      });
+    }
+    const icon = page.getByRole("button", { exact: true, name: "Portfolio" });
+    await icon.click();
+    await expect(icon).toHaveAttribute("aria-pressed", "true");
+  });
+}
 
 test("a stalled entry resumes from its last part without remounting the desktop", async ({
   page,
@@ -139,6 +201,38 @@ test("a lost recovery request gets one more chance without reloading the page", 
     expect(requests[1]).toBe(requests[0]);
   } finally {
     release();
+  }
+});
+
+test("a late navigation retries a silent recovery connection before the full transfer timeout", async ({
+  page,
+}) => {
+  const { pending, release } = await pauseBoot(page, "entry");
+  const first = Promise.withResolvers<void>();
+  const requests: string[] = [];
+  await page.route("/", async (route) => {
+    await delay(4200);
+    await route.fallback();
+  });
+  await page.route(recoveryFile, async (route) => {
+    requests.push(route.request().url());
+    if (requests.length === 1) await first.promise;
+    await route.continue();
+  });
+  try {
+    const started = page.waitForRequest(recoveryFile);
+    await page.goto("/", { waitUntil: "commit" });
+    await started;
+    const icon = page.getByRole("button", { exact: true, name: "Portfolio" });
+    await icon.click({ timeout: 6000 });
+    await expect(icon).toHaveAttribute("aria-pressed", "true");
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toBe(requests[1]);
+    expect(pending()).toBe(true);
+  } finally {
+    release();
+    first.resolve();
+    await page.unrouteAll({ behavior: "wait" });
   }
 });
 
