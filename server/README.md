@@ -1,6 +1,8 @@
 # 本地只读内容预览
 
-`yarn preview:local` 在 `127.0.0.1` 提供根目录 `out/` 和公开读取 API，默认端口为 4392，可通过 `LIFEOS_PORT` 修改。此服务用于本地预览，不提供管理员身份、登录、写入或生产发布能力。
+`yarn preview:local` 仅提供 `out/` 静态文件。作品集在本地和 Pages 都读取 `/content/*.json`，无需启动内容 API。
+
+如需独立调试只读 API，在 `yarn build` 后运行 `LIFEOS_PORT=4494 node server/start.mjs`。这项服务在 `127.0.0.1` 同时提供静态文件和下述接口，省略端口时使用 4392。它不提供管理员身份、登录、写入或生产发布能力。
 
 公开读取接口为 `GET/HEAD /api/profile`、`/api/projects` 和 `/api/projects/:id`。旧 `/api/session`、`/api/admin` 及其子路径对所有请求方法返回 404；服务不处理 Cookie、角色或 CSRF 头，不设置会话 Cookie。所有访问者得到相同的公开内容。
 

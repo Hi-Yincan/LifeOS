@@ -63,7 +63,7 @@ yarn playwright install chromium
 yarn e2e:product
 ```
 
-涉及公开导出时，另在隔离工作区运行 `node scripts/product/build.mjs --public`、lint/unit/server 和 `PUBLIC_DEPLOYMENT=1 yarn playwright test --config=playwright.public.config.ts`。不得重建活动预览使用的out或复用其runtime。
+上述构建和测试已包含公开导出及静态站点验收。涉及发布或已有活动预览时使用隔离工作区，不得重建活动预览使用的 out 或复用其 runtime。
 
 浏览器至少覆盖普通桌面视口、1024×768和390×844窗口环境下的实际OS行为，以及受影响窗口缩放；这些是自动化视口证据，不冒充真实手机/iPad。真实设备、浏览器/系统版本、地区网络、数据源版本和未测能力在交付中逐项说明。
 

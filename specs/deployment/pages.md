@@ -1,4 +1,4 @@
-# Pages 访客版发布
+# LifeOS 站点构建与 Pages 发布
 
 2026-10-17 首次发布 · 实施 #23，架构 #12。2026-10-18 更新源码边界：LifeOS 已取消管理员功能，后续维护内容由独立信息源承担。本文件更新不代表任务分支已部署；线上版本以发布仓库与 `release.json` 为准。
 
@@ -6,7 +6,7 @@
 
 - 默认桌面、全部原生进程、作品集、App Store、系统设置及中英语言保留。
 - 作品集由构建期公共字段白名单生成静态 JSON，只选 published=true；排除草稿、私有备注、版本和本地运行数据。
-- 设置只保留语言与时区，无维护入口、密码表单或 `/api/session` 请求。本地默认构建也仅提供公开内容读取；两种模式的浏览内容不随站长身份改变。
+- 设置只保留语言与时区，无维护入口、密码表单或 `/api/session` 请求。本地预览和线上使用同一份站点文件，所有人读取相同的展示数据。
 - 内容来自仓库中已提交的 server/content/seed.json；修改后走源码 PR 和新发布。server/.runtime 和原型运行目录绝不参与构建。
 - 有本地 imageId 的作品必须先明确发布媒体，构建拒绝静默导出失效或私有图片链接。
 
@@ -14,17 +14,12 @@
 
 GitHub Pages 使用 Actions 发布模式，自定义域名继续为 hyc.ac，DNS 不变。
 
-1. [Product checks](../../.github/workflows/main.yml) 在独立 runner 并行检查普通版和访客版。PR 执行普通版完整检查及访客版看板、产品与公开边界检查。合并到 main 时，只在同仓库 PR 成功、第二父提交匹配且 PR 实际受测的 Git 树与合并后完全相同时复用普通版检查。记录缺失、过期或无法核对会重跑普通版。手动触发 Product checks 可完整复查两种模式。
-2. main 的访客版始终按实际提交构建，使用固定 Node/Yarn 和锁文件。在 `node scripts/product/build.mjs --public` 生成索引后，执行 lint、单元、服务和完整浏览器测试，仅把 `out/` 打包为 `visitor-<SHA>-<运行尝试编号>`，保留 7 天。PR 不提供可发布产物。
-3. 在 `Hi-Yincan/Hi-Yincan.github.io` 发布仓库更新 `deployment.json`，固定 `Hi-Yincan/LifeOS` 的完整提交 SHA。在发布仓库 main 手动运行 Publish visitor OS（deploy.yml）。默认只验证，只有显式选择 `deploy=true` 才部署。
-4. 工作流按仓库、工作流文件、main push 事件、完整 SHA、成功状态和运行尝试匹配访客产物。下载按产物 ID 限定，校验 SHA-256 后解包，再核对版本、模式、域名、索引与公开快照。检查未完成或失败、摘要错误、来源不符都会停止。没有可用产物或选中 `rebuild=true` 时，检出精确提交，完整重建并验收。历史版本没有运行记录时还需确认属于 main 的历史。访客浏览器验收使用真实静态文件服务器（需要 Python 3）。
-
-```sh
-PUBLIC_DEPLOYMENT=1 yarn playwright test --config=playwright.public.config.ts
-```
-
+1. [Product checks](../../.github/workflows/main.yml) 对 PR、main 更新和手动检查使用同一流程。每次运行只执行一次 `yarn build`，导出公开快照、生成索引、内嵌桌面资源并审计 `out/`。随后运行 lint、单元测试、只读服务测试和 `yarn e2e:product`。浏览器通过 Python 3 静态服务读取这份站点，覆盖首访、断线恢复、应用操作和公开数据边界。
+2. 合并后在 main 实际提交上重新验证。仅成功的 main push 可以提供发布产物，归档名称为 `site-<SHA>-<运行尝试编号>`，内部为 `site.tar`，保留 7 天。PR 和手动检查均不生成发布归档。
+3. 在发布仓库 `Hi-Yincan/Hi-Yincan.github.io` 更新 `deployment.json`，固定 `Hi-Yincan/LifeOS` 的完整提交 SHA。在发布仓库 main 手动运行 **Publish LifeOS**（deploy.yml）。默认只验证，显式选择 `deploy=true` 才部署。
+4. 工作流按仓库、工作流文件、main push 事件、完整 SHA、成功状态和运行尝试匹配站点，按产物 ID 下载并校验 SHA-256。解包后核对版本、静态格式、域名、索引与公开快照。检查未完成或失败、摘要错误、来源不符都会停止。归档缺失、过期或选中 `rebuild=true` 时，检出固定提交，完整重建并验收。没有运行记录的历史版本还需确认属于 main 的历史。
 5. upload-pages-artifact 明确 include-hidden-files: true，保留必要的 .index；仅上传 out，不上传整个仓库。构建检查必需索引、公开快照、无 runtime/API/private 目录、无符号链接和小于 1 GiB。
-6. deploy-pages 使用短期 GitHub OIDC 权限部署同一份已验证产物。release.json 记录源码完整 SHA、模式、构建时间和体积，并由发布工作流追加发布仓库、配置 SHA 和运行编号。复用时还记录源工作流编号、产物 ID 和摘要。
+6. deploy-pages 使用短期 GitHub OIDC 权限部署同一份已验证产物。`release.json` 记录源码完整 SHA、静态格式（`mode: "static"`）、构建时间和体积。发布工作流追加发布仓库、配置 SHA 和运行编号。复用时还记录源工作流编号、产物 ID 和摘要。
 7. 核验线上 release.json、首页/头像、作品详情、商店、设置、原生 App、.index 和现有项目路径；具体结果写 Issue 评论。
 
 发布产物保留 30 天；源码、Issues 和升级历史在 LifeOS，发布配置在组织 Pages 仓库，详见 [仓库拆分决策](repository-split.md)。
@@ -53,6 +48,8 @@ node scripts/product/publish-pages.mjs "$SOURCE_SHA" --pin --deploy
 `LIFEOS_MINIFY_CACHE=1` 允许复用 `public/Program Files` 和 `public/System` 下静态脚本的压缩结果。缓存按 Node 版本、压缩脚本、锁文件与源码内容隔离，损坏的条目会报告并重新压缩。Next 代码、内联 Worker、内容导出和索引每次重新生成。缓存位于 `.cache/terser`，不进入 `out/`。本地默认关闭。
 
 ## 回退
+
+统一构建前的历史提交需要当时的命令。发布仓库只在检出包含旧 Playwright 配置的历史源码后使用对应构建和验收命令，并在核对旧格式后将发布记录统一为 `static`。正常发布无需选择版本类型。
 
 在发布仓库将 `deployment.json` 改回已验证的 LifeOS 完整 SHA，提交 main 后手动执行发布工作流。支持选择只验证构建而不部署；生产部署仍须所有检查通过。首次 OS 发布的源码为 `86620989ec6446ab55aba0a16c237a200254bfb1`，已保留 `deploy/visitor-2026-10-17` 标签。
 

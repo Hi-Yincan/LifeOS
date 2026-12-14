@@ -100,14 +100,14 @@ LifeOS 是基于 daedalOS 的个人网站，展示名称为 **Yincan Huang**，�
 yarn install --frozen-lockfile --ignore-scripts --non-interactive
 ```
 
-正常产品构建与本地只读 API 预览：
+统一构建与本地静态预览需要项目工具链和 Python 3。
 
 ```sh
 yarn build
 yarn preview:local
 ```
 
-产品预览默认端口为 `4392`；已有研究原型使用 `4391`。先核实监听进程再启停服务。`yarn dev` 只提供 Next 开发服务器；本地作品内容 API 使用上述只读预览服务。
+产品预览默认端口为 `4392`，浏览器验收为 `4393`，已有研究原型使用 `4391`。先核实监听进程再启停服务。`yarn dev` 启动 Next 开发服务器前会生成公开快照和索引。站点只读取静态快照，本地只读 API 可通过 `node server/start.mjs` 单独联调。
 
 产品 CI 按以下顺序检查；lint 与测试依赖构建生成的文件系统和图标索引：
 
@@ -120,16 +120,7 @@ yarn playwright install chromium
 yarn e2e:product
 ```
 
-涉及 Pages 或公开内容导出时，在隔离工作区验证访客模式：
-
-```sh
-node scripts/product/build.mjs --public
-yarn lint
-yarn test:unit
-yarn test:server
-yarn playwright install chromium
-PUBLIC_DEPLOYMENT=1 yarn playwright test --config=playwright.public.config.ts
-```
+涉及 Pages 或公开内容导出时，在隔离工作区执行上述完整流程。构建、预览、浏览器验收和发布共用同一份 `out/`。
 
 - 根据改动选择必要检查，发布及上游升级执行要求的完整验证。纯文档修改核验链接、命令、事实和 `git diff --check`，无需重复构建产品。
 - 测试验证真实行为和重要失败场景。服务、权限、发布与浏览器验收使用实际实现；不通过 mock 成功结果、删除断言或跳过失败检查来制造通过记录。
@@ -149,8 +140,8 @@ PUBLIC_DEPLOYMENT=1 yarn playwright test --config=playwright.public.config.ts
 
 ## 9. 发布与交接
 
-- 生产由独立发布仓库管理，`deployment.json` 固定 LifeOS 完整源码 SHA。手动工作流完成构建与验证后部署；LifeOS 普通 push 不上线。
-- 内容导出只使用已提交、明确公开的种子内容和媒体，不读取本地运行目录。LifeOS 在静态与本地模式均不提供内容管理 API；源端修改如何生成展示快照须按后续接口契约实施，当前不会自动更新线上内容。
+- 生产由独立发布仓库管理，`deployment.json` 固定 LifeOS 完整源码 SHA。手动工作流优先复用该提交在 main 通过验收的站点，缺失或过期时重建。默认只验证，显式选择部署才上线。
+- 内容导出只使用已提交、明确公开的种子内容和媒体，不读取本地运行目录。LifeOS 不提供内容管理 API。源端修改如何生成展示快照须按后续接口契约实施，当前不会自动更新线上内容。
 - 保护 `hyc.ac`、现有 DNS、`/blog/` 和 `/gallery/`。改源码、完成 CI 或更新本文件不自动授予域名变更、付费资源、生产数据迁移或发布权限；已有明确授权则按其范围执行。
 - 发布版本恢复通过发布仓库选择已验证的源码 SHA，并按 [Pages 发布手册](specs/deployment/pages.md) 完成检查。LifeOS 中的 `pages-live` 仅作历史备份；当前发布仓库没有该分支。
 - 交接写清实际修改、所在仓库与分支、提交/推送状态、验证结果、未完成事项、运行服务和下一步入口。详细证据归入对应 Issue，更新受影响的 spec 与维护文档。
