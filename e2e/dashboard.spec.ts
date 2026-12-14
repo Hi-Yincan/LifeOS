@@ -126,6 +126,7 @@ test("Dashboard uses desktop, Start and store entries as a single native window"
   const app = dashboard(page);
   await expect(app).toBeVisible();
   const window = page.getByRole("dialog", { exact: true, name: "Dashboard" });
+  await expect(window).toBeFocused();
   await window.getByRole("button", { exact: true, name: "Minimize" }).click();
   await shortcut.dblclick();
   await expect(app).toBeVisible();

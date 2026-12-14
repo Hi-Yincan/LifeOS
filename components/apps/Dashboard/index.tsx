@@ -344,10 +344,10 @@ const Dashboard = ({ id }: ComponentProcessProps): React.ReactNode => {
       "dashboard"
         ? readRoute()
         : initialRoute;
-    // 初次挂载后读取浏览器路由，服务端始终使用可复现的总览状态。
+    // 首次挂载由窗口管理器聚焦。只在看板内导航时才把焦点移到正文。
     // eslint-disable-next-line react/set-state-in-effect -- 浏览器路由在挂载后初始化。
-    replaceRoute(next);
-  }, [replaceRoute]);
+    setRoute(next);
+  }, []);
   useEffect(() => {
     title(id, t.title);
   }, [id, t.title, title]);
