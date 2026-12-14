@@ -35,14 +35,26 @@ export const WALLPAPER_WORKERS: Record<string, () => Worker> = {
       ),
       { name: "Wallpaper (Coastal Landscape)" }
     ),
-  GALAXY: (): Worker =>
-    new Worker(
+  GALAXY: (): Worker => {
+    const source = window.LifeOSBoot?.galaxyWorker;
+    if (source) {
+      const url = URL.createObjectURL(
+        new Blob([source], { type: "text/javascript" })
+      );
+      try {
+        return new Worker(url, { name: "Wallpaper (Galaxy)" });
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    return new Worker(
       new URL(
         "components/system/Desktop/Wallpapers/Galaxy/wallpaper.worker",
         import.meta.url
       ),
       { name: "Wallpaper (Galaxy)" }
-    ),
+    );
+  },
   HEXELLS: (): Worker =>
     new Worker(
       new URL(

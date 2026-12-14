@@ -21,12 +21,21 @@ for (const ratio of [1, 2, 3]) {
         exact: true,
         name: "Portfolio",
       });
-      const icon = shortcut.locator('img[src*="lifeos-avatar"]');
+      const icon = shortcut.locator("figure > picture:first-child img");
       await expect(icon).toBeVisible();
       const expectedSize = 48 * ratio;
-      expect(
-        await icon.evaluate((image: HTMLImageElement) => image.currentSrc)
-      ).toContain(`/${expectedSize}x${expectedSize}/lifeos-avatar.webp`);
+      const expectedPath = `/System/Icons/${expectedSize}x${expectedSize}/lifeos-avatar.webp`;
+      const src = await icon.evaluate(
+        (image: HTMLImageElement) => image.currentSrc
+      );
+      const original = await request.get(expectedPath);
+      expect(original.ok()).toBe(true);
+      expect(src).toBe(
+        process.env.PUBLIC_DEPLOYMENT
+          ? `data:image/webp;base64,${(await original.body()).toString("base64")}`
+          : new URL(expectedPath, page.url()).href
+      );
+      expect(requested.has(expectedPath)).toBe(!process.env.PUBLIC_DEPLOYMENT);
       const favicon = page.locator('link[rel="icon"]');
       await expect(favicon).toHaveAttribute(
         "href",

@@ -1,4 +1,4 @@
-import { m as motion } from "motion/react";
+import * as motion from "motion/react-m";
 import styled from "styled-components";
 
 type StyledMenuProps = {

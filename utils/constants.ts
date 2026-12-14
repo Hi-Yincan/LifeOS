@@ -350,20 +350,6 @@ export const ICON_RES_MAP: Record<number, number> = {
   64: 96,
 };
 
-export const MAX_RES_ICON_OVERRIDE: Record<string, [number, number]> = {
-  desktop: [16, 32],
-  document: [16, 32],
-  folder: [16, 16],
-  mounted: [16, 16],
-  music: [16, 32],
-  pc: [16, 16],
-  pictures: [16, 32],
-  user: [16, 16],
-  videos: [16, 32],
-};
-
-export const SUPPORTED_ICON_PIXEL_RATIOS = [3, 2, 1];
-
 export const SUPPORTED_ICON_SIZES = [16, 32, 48, 96, 144];
 
 export const MAX_ICON_SIZE = 144;

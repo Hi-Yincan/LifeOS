@@ -14,7 +14,6 @@ import {
   ICON_PATH,
   ICON_RES_MAP,
   MAX_ICON_SIZE,
-  MAX_RES_ICON_OVERRIDE,
   MILLISECONDS_IN_SECOND,
   ONE_TIME_PASSIVE_EVENT,
   PACKAGE_DATA,
@@ -24,6 +23,7 @@ import {
   TIMESTAMP_DATE_FORMAT,
   USER_ICON_PATH,
 } from "utils/constants";
+import { MAX_RES_ICON_OVERRIDE } from "utils/iconSizes";
 import { focusDesktop, focusWithin } from "utils/keyboard";
 
 export const bufferToBlob = (buffer: Buffer, type?: string): Blob =>

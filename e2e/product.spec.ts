@@ -181,6 +181,13 @@ for (const [appId, appTitle] of [
     await expect(
       page.getByRole("dialog", { exact: true, name: "My PC" })
     ).toHaveCount(0);
+    // V86 首次输出文字时按屏幕大小调整窗口，关闭按钮会随之移动。
+    if (appId === "V86") {
+      await app
+        .getByRole("group", { name: "Text screen" })
+        .filter({ hasText: /\S/ })
+        .waitFor();
+    }
     await app.getByRole("button", { exact: true, name: "Close" }).click();
     await expect(app).toHaveCount(0);
     await card.getByRole("button", { name: `Details: ${appTitle}` }).click();

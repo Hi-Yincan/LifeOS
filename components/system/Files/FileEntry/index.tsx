@@ -1,5 +1,5 @@
 import { basename, dirname, extname, join } from "path";
-import { m as motion } from "motion/react";
+import * as motion from "motion/react-m";
 import dynamic from "next/dynamic";
 import {
   // eslint-disable-next-line no-restricted-imports -- FileManager re-maps every entry on any file, focus or selection change
@@ -600,6 +600,7 @@ const FileEntry: FC<FileEntryProps> = ({
         >
           <Icon
             ref={iconRef}
+            $desktop={isDesktop}
             $eager={loadIconImmediately}
             $moving={pasteList[path] === "move"}
             alt=""
