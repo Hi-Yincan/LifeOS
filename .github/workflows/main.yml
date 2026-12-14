@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: product-checks-${{ github.ref }}
+  group: product-checks-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,22 +20,49 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-      - run: npm install --global yarn@1.22.22
-      - run: yarn install --frozen-lockfile --ignore-scripts --non-interactive
-      - run: yarn build
+          package-manager-cache: false
+      - uses: actions/cache@v5
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ runner.arch }}-yarn1.22.22-${{ hashFiles('.node-version', 'package.json', 'yarn.lock', 'vendor/*.tgz') }}
+      - name: Install pinned dependencies
+        run: |
+          npm install --global yarn@1.22.22
+          yarn install --frozen-lockfile --ignore-scripts --non-interactive
+      - uses: actions/cache@v5
+        with:
+          path: .cache/terser
+          key: terser-${{ hashFiles('.node-version', 'scripts/minifyJs.js', 'yarn.lock') }}-${{ hashFiles('public/**/*.js') }}
+          restore-keys: |
+            terser-${{ hashFiles('.node-version', 'scripts/minifyJs.js', 'yarn.lock') }}-
+      - name: Build LifeOS
+        env:
+          LIFEOS_MINIFY_CACHE: "1"
+        run: yarn build
       - run: yarn lint
       - run: yarn test:unit
       - run: yarn test:server
-      - run: yarn playwright install --with-deps chromium
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('node_modules/playwright-core/browsers.json') }}
+      - run: yarn playwright install --only-shell chromium
       - run: yarn e2e:product
-      - run: node scripts/product/build.mjs --public
-      - run: yarn playwright test --config=playwright.dashboard.config.ts
-        env:
-          PUBLIC_DEPLOYMENT: "1"
+      - name: Archive the tested site including .index
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: tar -C out -cf "$RUNNER_TEMP/site.tar" .
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: site-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/site.tar
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
       - uses: actions/upload-artifact@v6
         if: failure()
         with:

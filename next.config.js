@@ -62,11 +62,7 @@ const nextConfig = {
     "prettier",
   ],
   webpack: (config, { dev, isServer }) => {
-    if (
-      !dev &&
-      !isServer &&
-      process.env.NEXT_PUBLIC_CONTENT_MODE === "static"
-    ) {
+    if (!dev && !isServer) {
       // 内嵌的银河 worker 使用 blob URL，渲染器须随 worker 一起交付。
       const { splitChunks } = config.optimization;
       const includeChunk = splitChunks.chunks;

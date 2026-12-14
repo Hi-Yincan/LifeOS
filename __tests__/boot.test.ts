@@ -55,7 +55,11 @@ describe("hTML startup controller", () => {
 
   it("the slow connection timer offers retry while preserving the gate", () => {
     window.eval(bootScript);
-    jest.advanceTimersByTime(20000);
+    jest.advanceTimersByTime(4999);
+    expect(
+      document.querySelector<HTMLElement>("#lifeos-boot-retry")?.hidden
+    ).toBe(true);
+    jest.advanceTimersByTime(1);
     expect(
       document.querySelector("#lifeos-boot-status")?.textContent
     ).toContain("Still loading resources");

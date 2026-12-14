@@ -5,10 +5,6 @@ import {
   useEffect,
   useState,
 } from "react";
-import {
-  publicContentPath,
-  STATIC_CONTENT,
-} from "components/system/LifeOS/deployment";
 
 export type Locale = "en" | "zh";
 export type ProjectText = {
@@ -156,12 +152,13 @@ export const messages = {
 };
 export type Message = keyof typeof messages.zh;
 type Settings = { language: "auto" | Locale };
+type Content = { profile: Profile; projects: Project[] };
 type LifeOSContext = {
   errorText: (error: unknown) => string;
   locale: Locale;
   navigate: (route: string) => void;
   preferences: Settings;
-  request: <T = unknown>(path: string) => Promise<T>;
+  request: <K extends keyof Content>(resource: K) => Promise<Content[K]>;
   route: string;
   setPreference: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   t: (key: Message) => string;
@@ -238,27 +235,17 @@ export const LifeOSProvider: FC = ({ children }) => {
       }
       return next;
     });
-  const request = useCallback(async <T,>(path: string): Promise<T> => {
-    const response = await fetch(
-      STATIC_CONTENT ? publicContentPath(path) : path,
-      {
+  const request = useCallback(
+    async <K extends keyof Content>(resource: K): Promise<Content[K]> => {
+      const response = await fetch(`/content/${resource}.json`, {
         credentials: "omit",
         method: "GET",
-      }
-    );
-    const result: unknown = await response.json();
-    if (!response.ok) {
-      const code =
-        result &&
-        typeof result === "object" &&
-        "error" in result &&
-        typeof result.error === "string"
-          ? result.error
-          : "REQUEST_FAILED";
-      throw new Error(code);
-    }
-    return result as T;
-  }, []);
+      });
+      if (!response.ok) throw new Error("REQUEST_FAILED");
+      return response.json() as Promise<Content[K]>;
+    },
+    []
+  );
   const navigate = (next: string): void => {
     const url = new URL(location.href);
     url.searchParams.set("app", "Portfolio");

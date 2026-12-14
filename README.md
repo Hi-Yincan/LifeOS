@@ -4,7 +4,7 @@
 
 ## 本地运行
 
-使用 `.node-version` 指定的 Node 22.23.3 和 Yarn 1.22.22：
+使用 `.node-version` 指定的 Node 22.23.3 和 Yarn 1.22.22。静态预览和浏览器测试还需要 Python 3。
 
 ```sh
 yarn install --frozen-lockfile --ignore-scripts
@@ -12,9 +12,9 @@ yarn build
 yarn preview:local
 ```
 
-访问 `http://127.0.0.1:4392`。本地服务仅提供公开内容读取和静态文件：已有 `server/.runtime/data/content.json` 时读取其已发布快照，否则读取种子内容；不会创建或写入运行目录，也不生成或读取管理员密钥。已有运行数据原样保留，不迁移研究原型数据。该服务仅供本地联调。
+访问 `http://127.0.0.1:4392`。本地预览、浏览器验收和 Pages 共用 `yarn build` 生成的 `out/`。作品集直接读取 `/content/profile.json` 和 `/content/projects.json`。构建和预览都不读取 `server/.runtime/`。可用 `LIFEOS_PORT` 更改预览端口。
 
-`yarn dev` 保留上游 Next 开发服务器能力；它本身不提供内容 API。完整同源体验使用上述构建＋本地服务命令。
+`yarn dev` 启动前生成相同的公开快照和索引，支持 Next 热更新。检查内嵌首页与断线恢复时请使用构建后的预览。需要单独调试旧数据读取时，见[本地只读服务](server/README.md)。
 
 ## 结构与检查
 
@@ -35,13 +35,17 @@ yarn e2e:product
 yarn upstream:check
 ```
 
-构建从当前仓库直接生成 `out/`，不会覆盖上游源码、下载移动分支或调用研究 overlay。Product checks 只检查；独立发布仓库的手动工作流 Publish visitor OS 发布通过验收的静态产物。LifeOS 已取消站点管理功能；所有浏览者看到同一内容，站长后续通过独立的信息源系统维护，见 [可行性报告](specs/architecture/source-managed-content.md)。原生编辑器、文件工具和商店本机清单继续保留。Messenger 支持本地头像编辑、背景图预设和 Yincan Huang 预置联系人；实际收发与跨设备验证继续由 #20 跟踪，详见 [Messenger 资料编辑](specs/development/messenger-picture.md)。
+LifeOS 只提供一套站点。所有人读取相同的公开内容，网站不提供登录或管理功能。原生编辑器、文件工具和商店本机清单继续保留。Messenger 支持本地头像编辑、背景图预设和 Yincan Huang 预置联系人，实际收发与跨设备验证继续由 #20 跟踪，详见 [Messenger 资料编辑](specs/development/messenger-picture.md)。
 
-## 访客版发布
+## 发布到 hyc.ac
 
-`node scripts/product/build.mjs --public` 生成 Pages 静态展示版，作品集读取公开快照，不读取 `server/.runtime`。默认 `yarn build` 使用本地只读 API。两种模式都没有站点登录、管理员会话或内容编辑；看板目前继续使用明确标记的合成数据。
+Product checks 在每次 PR 和 main 更新时各构建一次，运行同一套完整检查。只有 main 成功的提交才保存可供发布的站点。推送代码不会自动上线。
 
-源码、Issues 和 PR 统一在 `Hi-Yincan/LifeOS` 维护；`Hi-Yincan/Hi-Yincan.github.io` 仅保存发布配置和工作流，不使用模板或 Git submodule。发布仓库的 `deployment.json` 固定 LifeOS 的完整提交 SHA；在该仓库 main 手动执行 `Publish visitor OS`，临时检出指定源码、构建、测试、上传包含 `.index` 的产物，再部署到 hyc.ac。推送代码不会自动上线。作品内容更新目前需修改已提交的 `server/content/seed.json` 中明确 published=true 的内容并重新发布；独立源管理、公开数据出口和自动更新仅完成方案研究。
+源码、Issues 和 PR 在 `Hi-Yincan/LifeOS` 维护。发布仓库 `Hi-Yincan/Hi-Yincan.github.io` 的 `deployment.json` 固定 LifeOS 完整提交 SHA。手动运行 **Publish LifeOS** 会优先使用该提交已经验收的站点。归档缺失或过期时才需要重新构建与测试。
+
+作品来自已提交的 `server/content/seed.json`，只导出 `published=true` 的作品和允许公开的字段。修改内容后需重新发布。看板继续使用明确标记的合成数据，独立信息源方案见[可行性报告](specs/architecture/source-managed-content.md)。
+
+已登录 GitHub CLI 的维护者可以运行 `node scripts/product/publish-pages.mjs <完整源码SHA>` 验证已固定的版本。显式加 `--pin` 会创建并合并更新发布版本的 PR，加 `--deploy` 才会部署到 hyc.ac。仅在获得相应授权后使用这两个选项。
 
 发布步骤、限制与回退见 [Pages 发布手册](specs/deployment/pages.md)。
 

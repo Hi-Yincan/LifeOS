@@ -36,6 +36,8 @@ test("public snapshot excludes management fields and local service data", async 
   const absentPaths = [
     "/server/content/seed.json",
     "/server/.runtime/key.json",
+    "/api/profile",
+    "/api/projects",
     "/api/session",
     "/api/admin/projects",
   ];
@@ -55,7 +57,7 @@ test("public snapshot excludes management fields and local service data", async 
     commit: string;
     mode: string;
   };
-  expect(release.mode).toBe("visitor");
+  expect(release.mode).toBe("static");
   expect(release.commit).toMatch(/^[a-f0-9]{40}$/);
 });
 
