@@ -8,6 +8,7 @@ declare global {
       complete: (stage: BootStage) => void;
       fail: () => void;
       ready: boolean;
+      stylesReady: Promise<void>;
     };
   }
 }
@@ -24,6 +25,8 @@ export const bootScript = `
   var status = document.getElementById("lifeos-boot-status");
   var retry = document.getElementById("lifeos-boot-retry");
   var stages = { desktop: false, session: false, styles: false, taskbar: false, wallpaper: false };
+  var resolveStyles;
+  var stylesReady = new Promise(function (resolve) { resolveStyles = resolve; });
   var finished = false;
   var frame = 0;
   var zh = false;
@@ -60,8 +63,12 @@ export const bootScript = `
       (target.tagName === "LINK" && target.hasAttribute("data-boot-styles")))) fail();
   }
   function complete(stage) {
-    if (finished) return;
+    if (finished || stages[stage]) return;
     stages[stage] = true;
+    if (stage === "styles") {
+      document.removeEventListener("load", loadStyles, true);
+      resolveStyles();
+    }
     if (screen.dataset.state !== "error") update();
     if (!frame && stages.desktop && stages.session && stages.styles && stages.taskbar && stages.wallpaper) {
       frame = requestAnimationFrame(function () {
@@ -72,7 +79,6 @@ export const bootScript = `
         root.removeAttribute("aria-hidden");
         document.removeEventListener("keydown", stopKeyPropagation, true);
         document.removeEventListener("error", resourceError, true);
-        document.removeEventListener("load", loadStyles, true);
         window.LifeOSBoot.ready = true;
         window.dispatchEvent(new Event("${BOOT_READY_EVENT}"));
       });
@@ -99,7 +105,7 @@ export const bootScript = `
       retry.hidden = false;
     }
   }, 20000);
-  window.LifeOSBoot = { complete: complete, fail: fail, ready: false };
+  window.LifeOSBoot = { complete: complete, fail: fail, ready: false, stylesReady: stylesReady };
   document.addEventListener("keydown", stopKeyPropagation, true);
   document.addEventListener("error", resourceError, true);
   document.addEventListener("load", loadStyles, true);

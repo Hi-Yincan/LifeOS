@@ -1,4 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+
+const fontPath =
+  "/Program%20Files/kiwiirc/static/fonts/fontawesome-webfont.af7ae505.woff2";
 
 test("startup paints before application scripts and styles arrive", async ({
   page,
@@ -26,6 +29,142 @@ test("startup paints before application scripts and styles arrive", async ({
     page.getByRole("button", { exact: true, name: "Portfolio" })
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+for (const manifest of ["_ssgManifest", "_buildManifest"]) {
+  test(`desktop is interactive while ${manifest} is pending`, async ({
+    page,
+  }) => {
+    const { promise: blocked, resolve: release } =
+      Promise.withResolvers<void>();
+    let pending = false;
+    await page.route(`**/_next/static/*/${manifest}.js`, async (route) => {
+      pending = true;
+      await blocked;
+      await route.continue();
+    });
+    const deepLink = manifest === "_buildManifest";
+    try {
+      await page.goto(deepLink ? "/?app=Dashboard" : "/", {
+        waitUntil: "commit",
+      });
+      await expect(page.locator('[data-boot-icon-ready="true"]')).toHaveCount(
+        6
+      );
+      expect(pending).toBe(true);
+      await expect(page.locator("#lifeos-boot")).toBeHidden();
+      await expect(page.locator("#lifeos-root")).not.toHaveAttribute("inert");
+      if (!deepLink) {
+        await page
+          .getByRole("button", { exact: true, name: "Portfolio" })
+          .dblclick();
+      }
+      await expect(
+        page.getByRole("dialog", { name: deepLink ? "Dashboard" : "Portfolio" })
+      ).toBeFocused();
+      expect(await page.evaluate(() => document.readyState)).toBe(
+        "interactive"
+      );
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: "wait" });
+    }
+    await page.waitForLoadState("load");
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+  });
+}
+
+test("startup ignores an unrelated document font still loading", async ({
+  page,
+}) => {
+  const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
+  await page.route(fontPath, async (route) => {
+    await blocked;
+    await route.continue();
+  });
+  await page.addInitScript((path) => {
+    const face = new FontFace("Unrelated", `url('${path}')`);
+    document.fonts.add(face);
+    face.load();
+  }, fontPath);
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#lifeos-boot")).toBeHidden();
+    expect(await page.evaluate(() => document.fonts.status)).toBe("loading");
+    await expect(page.getByRole("button", { name: "My PC" })).toBeVisible();
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
+
+// 只让 Dashboard 标题里的 D 匹配测试字体，验证检查使用了实际文字。
+const addDesktopFont = async (
+  page: Page,
+  styles?: Promise<void>
+): Promise<void> => {
+  await page.route("**/_next/static/css/*.css", async (route) => {
+    const response = await route.fetch();
+    await styles;
+    await route.fulfill({
+      body: `${await response.text()}
+        @font-face {
+          font-family: BootLabel;
+          src: url('${fontPath}') format('woff2');
+          unicode-range: U+0044;
+        }
+        main > ol[aria-label="Desktop"] figcaption {
+          font-family: BootLabel, system-ui !important;
+        }`,
+      response,
+    });
+  });
+};
+
+test("startup waits for desktop fonts supplied by late styles", async ({
+  page,
+}) => {
+  const styles = Promise.withResolvers<void>();
+  const font = Promise.withResolvers<void>();
+  await addDesktopFont(page, styles.promise);
+  await page.route(fontPath, async (route) => {
+    await font.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator('[data-boot-icon-ready="true"]')).toHaveCount(6);
+    styles.resolve();
+    await expect(page.locator("#lifeos-boot-status")).toHaveText(
+      "Preparing desktop…"
+    );
+    await expect
+      .poll(() => page.evaluate(() => document.fonts.status))
+      .toBe("loading");
+    await expect(page.locator("#lifeos-root")).toHaveAttribute("inert", "");
+  } finally {
+    styles.resolve();
+    font.resolve();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  await expect(page.locator("#lifeos-boot")).toBeHidden();
+  expect(
+    await page.evaluate(() => document.fonts.check("12px BootLabel", "D"))
+  ).toBe(true);
+});
+
+test("a failed desktop font offers a retry and recovers on reload", async ({
+  page,
+}) => {
+  await addDesktopFont(page);
+  await page.route(fontPath, (route) => route.abort());
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByRole("status")).toContainText("could not load");
+  await expect(page.locator("#lifeos-root")).toHaveAttribute("inert", "");
+  await page.unroute(fontPath);
+  await page.getByRole("link", { name: "Reload" }).click();
+  await expect(page.locator("#lifeos-boot")).toBeHidden();
+  await expect(page.getByRole("button", { name: "My PC" })).toBeVisible();
 });
 
 test("startup stays within an iPad viewport and enters as soon as resources arrive", async ({

@@ -7,6 +7,23 @@ import { getProcess } from "contexts/process";
 import { useForegroundId, useSessionLoaded } from "contexts/session";
 import { focusWithin } from "utils/keyboard";
 
+// 整页字体就绪可能还在等延迟脚本。只加载桌面标题实际使用的字体和字符。
+const loadDesktopFonts = async (desktop: Element): Promise<void> => {
+  const textByFont = new Map<string, string>();
+  for (const caption of desktop.querySelectorAll("figcaption")) {
+    const text = caption.textContent;
+    if (text) {
+      const { fontFamily, fontSize, fontStyle, fontWeight } =
+        getComputedStyle(caption);
+      const font = `${fontStyle} ${fontWeight} ${fontSize} ${fontFamily}`;
+      textByFont.set(font, (textByFont.get(font) ?? "") + text);
+    }
+  }
+  await Promise.all(
+    [...textByFont].map(([font, text]) => document.fonts.load(font, text))
+  );
+};
+
 const Boot = (): React.ReactNode => {
   const sessionLoaded = useSessionLoaded();
   const foregroundId = useForegroundId();
@@ -41,7 +58,7 @@ const Boot = (): React.ReactNode => {
 
       const images = [...desktop.querySelectorAll("img")];
       Promise.all([
-        document.fonts.ready,
+        loadDesktopFonts(desktop),
         ...images.map((image) => image.decode()),
       ])
         .then(() => {
@@ -60,13 +77,21 @@ const Boot = (): React.ReactNode => {
     const desktop = document.querySelector("main");
     if (sessionLoaded && desktop) {
       completeBootStage("session");
-      observer.observe(desktop, {
-        attributeFilter: ["aria-busy", "data-boot-icon-ready", "src", "srcset"],
-        attributes: true,
-        childList: true,
-        subtree: true,
+      window.LifeOSBoot?.stylesReady.then(() => {
+        if (disposed) return;
+        observer.observe(desktop, {
+          attributeFilter: [
+            "aria-busy",
+            "data-boot-icon-ready",
+            "src",
+            "srcset",
+          ],
+          attributes: true,
+          childList: true,
+          subtree: true,
+        });
+        checkDesktop([], observer);
       });
-      checkDesktop([], observer);
     }
     return () => {
       disposed = true;
