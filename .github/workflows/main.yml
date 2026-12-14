@@ -8,39 +8,62 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: product-checks-${{ github.ref }}
+  group: product-checks-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  validate:
+  product:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v5
-        with:
-          node-version-file: .node-version
-      - run: npm install --global yarn@1.22.22
-      - run: yarn install --frozen-lockfile --ignore-scripts --non-interactive
-      - run: yarn build
-      - run: yarn lint
-      - run: yarn test:unit
-      - run: yarn test:server
-      - run: yarn playwright install --with-deps chromium
-      - run: yarn e2e:product
-      - run: node scripts/product/build.mjs --public
-      - run: yarn playwright test --config=playwright.dashboard.config.ts
+          persist-credentials: false
+      - name: Check for a validated PR with the same Git tree
+        if: github.event_name == 'push'
+        id: proof
         env:
-          PUBLIC_DEPLOYMENT: "1"
-      - uses: actions/upload-artifact@v6
-        if: failure()
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/checked-tree.mjs
+      - uses: ./.github/actions/validate
+        if: steps.proof.outputs.reused != 'true'
         with:
-          name: product-test-results
-          path: |
-            playwright-report/
-            test-results/
-          retention-days: 14
+          mode: product
+      - name: Record the exact tree tested on this PR
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.base_ref == 'main'
+        id: tree
+        run: |
+          git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/product-tree"
+          echo "sha=$(cat "$RUNNER_TEMP/product-tree")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v6
+        if: steps.tree.outputs.sha != ''
+        with:
+          name: product-tree-${{ steps.tree.outputs.sha }}
+          path: ${{ runner.temp }}/product-tree
+          if-no-files-found: error
+          retention-days: 7
+
+  visitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/validate
+        with:
+          mode: ${{ github.event_name == 'pull_request' && 'dashboard' || 'public' }}
+      - name: Archive the tested visitor site including .index
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: tar -C out -cf "$RUNNER_TEMP/visitor.tar" .
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: visitor-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/visitor.tar
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
