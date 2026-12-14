@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import { type Page } from "@playwright/test";
 import { parse } from "parse5";
 
-type PauseAt = "_buildManifest" | "_ssgManifest" | "entry" | "start";
+type PauseAt =
+  "_buildManifest" | "_ssgManifest" | "entry" | "resources" | "start";
 
 const boundary = (source: string, point: PauseAt): number => {
   const doc = parse(source, { sourceCodeLocationInfo: true });
@@ -19,6 +20,9 @@ const boundary = (source: string, point: PauseAt): number => {
     if (!("tagName" in node) || node.tagName !== "script") return false;
     return node.attrs.some(({ name, value }) => {
       if (point === "start") return name === "id" && value === "__NEXT_DATA__";
+      if (point === "resources") {
+        return name === "data-boot-part" && value === "0";
+      }
       if (name !== "data-boot-src") return false;
       return point === "entry"
         ? value.includes("/pages/index-")
