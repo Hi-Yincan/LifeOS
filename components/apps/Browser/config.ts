@@ -1,5 +1,4 @@
 import { type ProxyState } from "components/apps/Browser/useProxyMenu";
-import { FAVICON_BASE_PATH } from "utils/constants";
 
 type Bookmark = {
   icon: string;
@@ -29,16 +28,6 @@ export const bookmarks: Bookmark[] = [
     icon: "/System/Icons/Favicons/google.webp",
     name: "Google",
     url: "https://www.google.com/webhp?igu=1",
-  },
-  {
-    icon: FAVICON_BASE_PATH,
-    name: "hyc.ac",
-    url: "https://hyc.ac/",
-  },
-  {
-    icon: "/System/Icons/photos.webp",
-    name: "hyc.ac/gallery",
-    url: "https://hyc.ac/gallery",
   },
   {
     icon: "/System/LifeOS/aipm.svg",

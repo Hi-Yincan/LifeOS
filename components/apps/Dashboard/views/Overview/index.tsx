@@ -25,56 +25,87 @@ import {
   summarizeServices,
   Toolbar,
 } from "components/apps/Dashboard/shared";
+import Pulse from "components/apps/Dashboard/views/Overview/Pulse";
 import {
   getOverviewQueue,
   type QueueItem,
 } from "components/apps/Dashboard/views/Overview/queue";
+import Icon from "components/system/LifeOS/Icon";
 
-const OverviewLayout = styled(Section)`
-  gap: 18px;
+const OverviewLayout = styled.section`
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+
+  > header h2 {
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .hyc-segments {
+    gap: 4px;
+  }
+
+  .hyc-segments button {
+    font-size: 12px;
+    min-height: 28px;
+    padding: 3px 7px;
+  }
 `;
 const SummaryStrip = styled.div`
-  border-bottom: 1px solid var(--hyc-line);
-  border-top: 1px solid var(--hyc-line);
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
-`;
-const SummaryPair = styled.div`
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  min-width: 0;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+
+  @container dashboard (width < 840px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @container dashboard (width < 325px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 `;
 const SummaryButton = styled(ActionButton)`
   && {
-    align-items: flex-start;
-    background: transparent;
-    border: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    justify-content: flex-start;
+    align-content: start;
+    background: var(--hyc-panel);
+    border: 1px solid var(--hyc-line);
+    display: grid;
+    gap: 3px;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     overflow-wrap: anywhere;
-    padding: 12px 10px;
+    padding: 12px clamp(10px, 1.4cqi, 18px);
     text-align: left;
     width: 100%;
   }
 
   &&:hover {
     background: var(--hyc-hover);
+    border-color: var(--hyc-selected-border);
   }
 
-  & + & {
-    border-left: 1px solid var(--hyc-line);
+  > span:first-child {
+    align-items: center;
+    display: flex;
+    font-size: 13px;
+    font-weight: 500;
+    gap: 5px;
+    justify-content: space-between;
+  }
+
+  svg {
+    color: var(--hyc-muted);
   }
 `;
 const Count = styled.strong`
   align-items: baseline;
+  color: var(--hyc-accent);
   display: flex;
   flex-wrap: wrap;
-  font-size: 23px;
+  font-size: 22px;
   font-variant-numeric: tabular-nums;
-  font-weight: 400;
+  font-weight: 500;
   gap: 5px;
 
   small {
@@ -97,8 +128,15 @@ const Panel = styled(Section)`
   gap: 10px;
 `;
 const PanelHeading = styled(SectionHeading)`
-  border-bottom: 1px solid var(--hyc-line);
-  padding-bottom: 7px;
+  h3 {
+    font-size: 15px;
+    font-weight: 550;
+  }
+
+  button {
+    color: var(--hyc-accent);
+    font-size: 12px;
+  }
 `;
 const TextButton = styled(ActionButton)`
   && {
@@ -153,17 +191,58 @@ const Items = styled.ul`
   }
 `;
 const ActivityItems = styled(Items)`
+  margin-top: 3px;
+
   > li {
     align-items: start;
-    column-gap: 10px;
-    grid-template-columns: 42px minmax(0, 1fr);
+    border: 0;
+    column-gap: 16px;
+    grid-template-columns: 55px minmax(0, 1fr);
+    padding: 16px 0 0;
+    position: relative;
+  }
+
+  > li:first-child::after {
+    background: var(--hyc-line);
+    content: "";
+    height: calc(100% + 12px);
+    left: 51px;
+    position: absolute;
+    top: 11px;
+  }
+
+  button {
+    font-size: 14px;
+    font-weight: 500;
+    justify-self: start;
   }
 `;
 const RowTime = styled.span`
-  color: var(--hyc-muted);
+  color: var(--hyc-accent);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  padding-top: 4px;
+  position: relative;
+
+  &::after {
+    background: currentColor;
+    border-radius: 50%;
+    content: "";
+    height: 7px;
+    position: absolute;
+    right: 0;
+    top: 6px;
+    width: 7px;
+  }
+
+  li + li & {
+    color: var(--hyc-muted);
+  }
+`;
+const Agenda = styled(Panel)`
+  align-self: stretch;
+  background: var(--hyc-panel);
+  border: 1px solid var(--hyc-line);
+  padding: 16px;
 `;
 const StatusItems = styled(Items)`
   column-gap: 22px;
@@ -188,6 +267,10 @@ const Disclosure = styled.details`
   summary {
     cursor: pointer;
     width: fit-content;
+  }
+
+  summary:hover {
+    color: var(--hyc-accent);
   }
 
   summary:focus-visible {
@@ -318,6 +401,36 @@ const Overview = ({
     servers: text("服务器", "Servers"),
     services: text("服务", "Services"),
   };
+  const metrics = [
+    {
+      count: serviceSummary.healthy,
+      detail: text("正常且样本有效", "Current and up"),
+      module: "services",
+      title: text("自建服务", "Services"),
+      total: serviceSummary.total,
+    },
+    {
+      count: healthyServers,
+      detail: text("正常且样本有效", "Current and up"),
+      module: "servers",
+      title: text("服务器", "Servers"),
+      total: data.servers.length,
+    },
+    {
+      count: membershipSummary.activeCount,
+      detail: text("生效或试用中", "Active or trial"),
+      module: "memberships",
+      title: text("会员权益", "Memberships"),
+      total: data.memberships.length,
+    },
+    {
+      count: measuredHealth,
+      detail: text("已有记录的指标", "Metrics with data"),
+      module: "personal",
+      title: text("日常健康", "Daily health"),
+      total: data.personal.health.length,
+    },
+  ] as const;
   const renderQueueItem = (item: QueueItem): ReactNode => (
     <li key={`${item.module}-${item.id}`}>
       <ItemHeading>
@@ -350,81 +463,34 @@ const Overview = ({
 
   return (
     <OverviewLayout aria-label={text("看板总览", "Dashboard overview")}>
-      <SectionHeading>
+      <SectionHeading as="header">
         <h2>{text("总览", "Overview")}</h2>
-        <SmallText>{formatDate(data.now, locale, data.timeZone)}</SmallText>
+        <SmallText>
+          {text("示例快照", "Sample snapshot")} ·{" "}
+          {formatDate(data.now, locale, data.timeZone)}
+        </SmallText>
       </SectionHeading>
       <Section>
         <SummaryStrip>
-          <SummaryPair>
+          {metrics.map(({ count, detail, module, title, total }) => (
             <SummaryButton
-              aria-label={text("查看个人状况", "View personal status")}
-              onClick={() => onNavigate("personal")}
+              key={module}
+              onClick={() =>
+                onNavigate(module, module === "personal" ? "health" : undefined)
+              }
               type="button"
             >
-              <Muted>{text("个人状况", "Personal status")}</Muted>
+              <span>
+                {title}
+                <Icon name="arrow" size={14} />
+              </span>
               <Count>
-                {measuredHealth}
-                <small>/ {data.personal.health.length}</small>
+                {count}
+                <small>/ {total}</small>
               </Count>
-              <SmallText>
-                {text(
-                  "有数值 / 全部健康指标",
-                  "With values / all health metrics"
-                )}
-              </SmallText>
+              <SmallText>{detail}</SmallText>
             </SummaryButton>
-            <SummaryButton
-              aria-label={text("查看会员", "View memberships")}
-              onClick={() => onNavigate("memberships")}
-              type="button"
-            >
-              <Muted>{text("会员权益", "Memberships")}</Muted>
-              <Count>
-                {membershipSummary.activeCount}
-                <small>{text("项", "memberships")}</small>
-              </Count>
-              <SmallText>
-                {text("有效或试用权益", "Active or trial access")}
-              </SmallText>
-            </SummaryButton>
-          </SummaryPair>
-          <SummaryPair>
-            <SummaryButton
-              aria-label={text("查看服务", "View services")}
-              onClick={() => onNavigate("services")}
-              type="button"
-            >
-              <Muted>{text("自建服务", "Services")}</Muted>
-              <Count>
-                {serviceSummary.healthy}
-                <small>
-                  / {serviceSummary.total} {text("正常", "current & up")}
-                </small>
-              </Count>
-              <SmallText>
-                {serviceSummary.attention} {text("异常", "degraded/down")} ·{" "}
-                {serviceSummary.stale} {text("数据过期", "stale")}
-              </SmallText>
-            </SummaryButton>
-            <SummaryButton
-              aria-label={text("查看服务器", "View servers")}
-              onClick={() => onNavigate("servers")}
-              type="button"
-            >
-              <Muted>{text("服务器", "Servers")}</Muted>
-              <Count>
-                {healthyServers}
-                <small>
-                  / {data.servers.length} {text("正常", "current & up")}
-                </small>
-              </Count>
-              <SmallText>
-                {staleServers} {text("数据过期", "stale")} · {unknownServers}{" "}
-                {text("未知或无来源", "unknown/source unavailable")}
-              </SmallText>
-            </SummaryButton>
-          </SummaryPair>
+          ))}
         </SummaryStrip>
         <Disclosure>
           <summary>
@@ -480,16 +546,27 @@ const Overview = ({
                 {serviceSummary.unknown} · {text("未监测", "Unmonitored")}:{" "}
                 {serviceSummary.unmonitored}
               </span>
+              <span>
+                {text("服务异常", "Degraded or down")}:{" "}
+                {serviceSummary.attention} · {text("过期", "Stale")}:{" "}
+                {serviceSummary.stale}
+              </span>
+              <span>
+                {text("主机过期", "Stale hosts")}: {staleServers} ·{" "}
+                {text("未知或无来源", "Status or source unknown")}:{" "}
+                {unknownServers}
+              </span>
             </Detail>
           </Columns>
         </Disclosure>
       </Section>
       <Columns>
-        <Panel aria-label={text("当前与接下来", "Now and next")}>
+        <Pulse data={data} locale={locale} onNavigate={onNavigate} />
+        <Agenda aria-label={text("当前与接下来", "Now and next")}>
           <PanelHeading>
-            <h3>{text("当前与接下来", "Now and next")}</h3>
+            <h3>{text("日程", "Now and next")}</h3>
             <TextButton onClick={() => onNavigate("personal")} type="button">
-              {text("个人状况", "Personal status")} ›
+              {text("全部日程", "Schedule")} <Icon name="arrow" size={14} />
             </TextButton>
           </PanelHeading>
           <ActivityItems>
@@ -500,17 +577,10 @@ const Overview = ({
                   : "—"}
               </RowTime>
               <Detail>
-                <SmallText>{text("当前活动", "Current activity")}</SmallText>
                 {currentActivity ? (
                   <>
-                    <TextButton
-                      onClick={() => onNavigate("personal", currentActivity.id)}
-                      type="button"
-                    >
-                      {localize(currentActivity.title, locale)}
-                    </TextButton>
                     <SmallText>
-                      {text("已进行", "Elapsed")}:{" "}
+                      {text("当前活动", "Ongoing")} ·{" "}
                       {formatDuration(
                         (Date.parse(data.now) -
                           Date.parse(currentActivity.startedAt)) /
@@ -518,17 +588,12 @@ const Overview = ({
                         locale
                       )}
                     </SmallText>
-                    {activitySource && (
-                      <span>
-                        <StatusBadge
-                          label={freshnessLabel(
-                            activitySource.freshness,
-                            locale
-                          )}
-                          tone={sampleTone(activitySource.freshness)}
-                        />
-                      </span>
-                    )}
+                    <TextButton
+                      onClick={() => onNavigate("personal", currentActivity.id)}
+                      type="button"
+                    >
+                      {localize(currentActivity.title, locale)}
+                    </TextButton>
                     <Disclosure>
                       <summary>
                         {text("活动时间与来源", "Activity time and source")}
@@ -548,6 +613,13 @@ const Overview = ({
                           {activitySource
                             ? localize(activitySource.name, locale)
                             : text("未知", "Unknown")}
+                          {activitySource && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              {freshnessLabel(activitySource.freshness, locale)}
+                            </>
+                          )}
                         </span>
                         <span>
                           {text(
@@ -572,27 +644,23 @@ const Overview = ({
                   : "—"}
               </RowTime>
               <Detail>
-                <SmallText>
-                  {text("下一项日程", "Next scheduled event")}
-                </SmallText>
                 {nextEvent ? (
                   <>
+                    <SmallText>
+                      {text("下一项", "Next")} ·{" "}
+                      {formatDuration(
+                        (Date.parse(nextEvent.endsAt) -
+                          Date.parse(nextEvent.startsAt)) /
+                          1000,
+                        locale
+                      )}
+                    </SmallText>
                     <TextButton
                       onClick={() => onNavigate("personal", nextEvent.id)}
                       type="button"
                     >
                       {localize(nextEvent.title, locale)}
                     </TextButton>
-                    <SmallText>
-                      {formatDateTime(
-                        nextEvent.startsAt,
-                        locale,
-                        data.timeZone
-                      )}{" "}
-                      –{" "}
-                      {formatDateTime(nextEvent.endsAt, locale, data.timeZone)}{" "}
-                      ({data.timeZone})
-                    </SmallText>
                     <Disclosure>
                       <summary>{text("日程详情", "Schedule details")}</summary>
                       <Detail>
@@ -630,7 +698,9 @@ const Overview = ({
               </Detail>
             </li>
           </ActivityItems>
-        </Panel>
+        </Agenda>
+      </Columns>
+      <Columns>
         <Panel aria-label={text("待处理事项", "Upcoming actions")}>
           <PanelHeading>
             <h3>{text("待处理事项", "Upcoming actions")}</h3>
@@ -698,102 +768,102 @@ const Overview = ({
             </p>
           </Disclosure>
         </Panel>
-      </Columns>
-      <Panel aria-label={text("服务与主机状态", "Service and host status")}>
-        <PanelHeading>
-          <h3>{text("需要留意的状态", "Statuses to review")}</h3>
-          <SmallText>{issues.length}</SmallText>
-        </PanelHeading>
-        <Toolbar
-          aria-label={text("筛选状态", "Filter statuses")}
-          className="hyc-segments"
-        >
-          {(Object.keys(statusLabels) as (keyof typeof statusLabels)[]).map(
-            (kind) => (
-              <ActionButton
-                key={kind}
-                aria-pressed={statusFilter === kind}
-                onClick={() => setStatusFilter(kind)}
-                type="button"
-              >
-                {statusLabels[kind]}
-              </ActionButton>
-            )
-          )}
-        </Toolbar>
-        {issues.length > 0 ? (
-          <StatusItems>
-            {issues.map((item) => {
-              const source = data.sources.find(
-                ({ id }) => id === item.sourceId
-              );
+        <Panel aria-label={text("服务与主机状态", "Service and host status")}>
+          <PanelHeading>
+            <h3>{text("需要留意的状态", "Statuses to review")}</h3>
+            <SmallText>{issues.length}</SmallText>
+          </PanelHeading>
+          <Toolbar
+            aria-label={text("筛选状态", "Filter statuses")}
+            className="hyc-segments"
+          >
+            {(Object.keys(statusLabels) as (keyof typeof statusLabels)[]).map(
+              (kind) => (
+                <ActionButton
+                  key={kind}
+                  aria-pressed={statusFilter === kind}
+                  onClick={() => setStatusFilter(kind)}
+                  type="button"
+                >
+                  {statusLabels[kind]}
+                </ActionButton>
+              )
+            )}
+          </Toolbar>
+          {issues.length > 0 ? (
+            <StatusItems>
+              {issues.map((item) => {
+                const source = data.sources.find(
+                  ({ id }) => id === item.sourceId
+                );
 
-              return (
-                <li key={`${item.module}-${item.id}`}>
-                  <ItemHeading>
-                    <TextButton
-                      onClick={() => onNavigate(item.module, item.id)}
-                      type="button"
-                    >
-                      {localize(item.name, locale)}
-                    </TextButton>
-                    <SmallText>{statusLabels[item.module]}</SmallText>
-                  </ItemHeading>
-                  <Toolbar>
-                    <StatusBadge
-                      label={`${text("上次状态", "Last status")}: ${healthLabel(item.health, locale)}`}
-                      tone={statusTone(item.health)}
-                    />
-                    <StatusBadge
-                      label={freshnessLabel(item.freshness, locale)}
-                      tone={sampleTone(item.freshness)}
-                    />
-                  </Toolbar>
-                  <Disclosure>
-                    <summary>
-                      {text("测量时间", "Observed")}:{" "}
-                      {formatDateTime(item.observedAt, locale, data.timeZone)} (
-                      {data.timeZone})
-                    </summary>
-                    <span>
-                      {text("来源", "Source")}:{" "}
-                      {source
-                        ? localize(source.name, locale)
-                        : text("未知", "Unknown")}
-                    </span>
-                  </Disclosure>
-                </li>
-              );
-            })}
-          </StatusItems>
-        ) : (
-          <EmptyState
-            description={
-              statusFilter === "all"
-                ? undefined
-                : text(
-                    "请调整上方的状态筛选条件。",
-                    "Adjust the status filters above."
-                  )
-            }
-            title={text(
-              "当前筛选下没有需要留意的状态",
-              "No statuses need review in this filter"
-            )}
-          />
-        )}
-        <Disclosure>
-          <summary>
-            {text("状态与数据时效", "Status and sample freshness")}
-          </summary>
-          <p>
-            {text(
-              "状态来自最后一次样本。过期或来源不可用只说明数据时效，不能据此认定服务宕机。",
-              "Status describes the last sample. A stale or unavailable source does not establish that a service is down."
-            )}
-          </p>
-        </Disclosure>
-      </Panel>
+                return (
+                  <li key={`${item.module}-${item.id}`}>
+                    <ItemHeading>
+                      <TextButton
+                        onClick={() => onNavigate(item.module, item.id)}
+                        type="button"
+                      >
+                        {localize(item.name, locale)}
+                      </TextButton>
+                      <SmallText>{statusLabels[item.module]}</SmallText>
+                    </ItemHeading>
+                    <Toolbar>
+                      <StatusBadge
+                        label={`${text("上次状态", "Last status")}: ${healthLabel(item.health, locale)}`}
+                        tone={statusTone(item.health)}
+                      />
+                      <StatusBadge
+                        label={freshnessLabel(item.freshness, locale)}
+                        tone={sampleTone(item.freshness)}
+                      />
+                    </Toolbar>
+                    <Disclosure>
+                      <summary>
+                        {text("测量时间", "Observed")}:{" "}
+                        {formatDateTime(item.observedAt, locale, data.timeZone)}{" "}
+                        ({data.timeZone})
+                      </summary>
+                      <span>
+                        {text("来源", "Source")}:{" "}
+                        {source
+                          ? localize(source.name, locale)
+                          : text("未知", "Unknown")}
+                      </span>
+                    </Disclosure>
+                  </li>
+                );
+              })}
+            </StatusItems>
+          ) : (
+            <EmptyState
+              description={
+                statusFilter === "all"
+                  ? undefined
+                  : text(
+                      "请调整上方的状态筛选条件。",
+                      "Adjust the status filters above."
+                    )
+              }
+              title={text(
+                "当前筛选下没有需要留意的状态",
+                "No statuses need review in this filter"
+              )}
+            />
+          )}
+          <Disclosure>
+            <summary>
+              {text("状态与数据时效", "Status and sample freshness")}
+            </summary>
+            <p>
+              {text(
+                "状态来自最后一次样本。过期或来源不可用只说明数据时效，不能据此认定服务宕机。",
+                "Status describes the last sample. A stale or unavailable source does not establish that a service is down."
+              )}
+            </p>
+          </Disclosure>
+        </Panel>
+      </Columns>
       <Panel aria-label={text("数据来源", "Data sources")}>
         <PanelHeading>
           <h3>{text("数据来源", "Data sources")}</h3>

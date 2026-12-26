@@ -7,10 +7,12 @@ declare global {
     LifeOSBoot?: {
       complete: (stage: BootStage) => void;
       entryLoaded?: boolean;
-      fail: () => void;
+      fail: (reason?: "recovery") => void;
       galaxyWorker?: string;
       icons?: Record<string, Record<number, string>>;
       ready: boolean;
+      rise?: (finish: () => void) => void;
+      stopStorm?: () => void;
       stylesReady: Promise<void>;
     };
   }
@@ -32,6 +34,7 @@ export const bootScript = `
   var stylesReady = new Promise(function (resolve) { resolveStyles = resolve; });
   var finished = false;
   var frame = 0;
+  var deadline;
   var zh = false;
   var languages = navigator.languages || [navigator.language];
   for (var i = 0; i < languages.length; i++) {
@@ -59,11 +62,32 @@ export const bootScript = `
   }
   function stopKeyPropagation(event) {
     event.stopImmediatePropagation();
+    if (screen.dataset.state === "rising" && (event.key === "Escape" || event.key === "Enter")) {
+      event.preventDefault();
+      finish();
+    }
   }
   function resourceError(event) {
     var target = event.target;
     if (target && ((target.tagName === "SCRIPT" && target.src.indexOf("/_next/") !== -1) ||
       (target.tagName === "LINK" && target.hasAttribute("data-boot-styles")))) fail();
+  }
+  function finish() {
+    if (finished || !frame || screen.dataset.state === "error") return;
+    finished = true;
+    clearTimeout(deadline);
+    clearTimeout(slowTimer);
+    screen.hidden = true;
+    root.removeAttribute("inert");
+    root.removeAttribute("aria-hidden");
+    document.removeEventListener("keydown", stopKeyPropagation, true);
+    document.removeEventListener("error", resourceError, true);
+    screen.removeEventListener("click", finish);
+    window.LifeOSBoot.ready = true;
+    window.dispatchEvent(new Event("${BOOT_READY_EVENT}"));
+    window.LifeOSBoot.stopStorm?.();
+    delete window.LifeOSBoot.stopStorm;
+    delete window.LifeOSBoot.rise;
   }
   function complete(stage) {
     if (finished || stages[stage]) return;
@@ -72,24 +96,30 @@ export const bootScript = `
       document.removeEventListener("load", loadStyles, true);
       resolveStyles();
     }
-    if (screen.dataset.state !== "error") update();
-    if (!frame && stages.desktop && stages.session && stages.styles && stages.taskbar && stages.wallpaper) {
+    if (!screen.dataset.state) update();
+    if (screen.dataset.state !== "error" && !frame && stages.desktop && stages.session && stages.styles && stages.taskbar && stages.wallpaper) {
+      clearTimeout(slowTimer);
       frame = requestAnimationFrame(function () {
-        finished = true;
-        clearTimeout(slowTimer);
-        screen.hidden = true;
-        root.removeAttribute("inert");
-        root.removeAttribute("aria-hidden");
-        document.removeEventListener("keydown", stopKeyPropagation, true);
-        document.removeEventListener("error", resourceError, true);
-        window.LifeOSBoot.ready = true;
-        window.dispatchEvent(new Event("${BOOT_READY_EVENT}"));
+        if (screen.dataset.state === "error") return;
+        if (!window.LifeOSBoot.rise) return finish();
+        retry.hidden = true;
+        screen.addEventListener("click", finish);
+        deadline = setTimeout(finish, 1800);
+        window.LifeOSBoot.rise(finish);
       });
     }
   }
-  function fail() {
-    if (finished) return;
-    screen.dataset.state = "error";
+  function fail(reason) {
+    if (finished || screen.dataset.state === "error") return;
+    // 补读失败时，最初的 HTML 响应仍可使全部资源就绪。
+    if (reason === "recovery") {
+      if (frame) return;
+      screen.dataset.state = "recovery";
+    } else {
+      screen.dataset.state = "error";
+      clearTimeout(deadline);
+      window.LifeOSBoot.stopStorm?.();
+    }
     status.textContent = zh ? "部分启动资源加载失败，请检查网络后重新加载。" : "Some startup resources could not load. Check your connection and reload.";
     retry.hidden = false;
   }
@@ -103,7 +133,7 @@ export const bootScript = `
     if (ready) complete("styles");
   }
   var slowTimer = setTimeout(function () {
-    if (!finished && screen.dataset.state !== "error") {
+    if (!finished && !screen.dataset.state) {
       status.textContent = zh ? "仍在加载资源，网络较慢时可能需要更久。" : "Still loading resources. This may take longer on a slow connection.";
       retry.hidden = false;
     }

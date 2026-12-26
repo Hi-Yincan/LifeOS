@@ -1,5 +1,29 @@
 import { expect, test } from "@playwright/test";
 
+test("native media and JavaScript tools resolve their resources in the browser", async ({
+  page,
+}) => {
+  await page.goto("/?app=Terminal");
+  await expect(page.locator("#lifeos-boot")).toBeHidden();
+  const terminal = page.getByRole("dialog", { name: "Terminal" });
+  const input = terminal.getByRole("textbox", { name: "Terminal input" });
+  const rows = terminal.locator(".xterm-rows");
+  const run = async (command: string): Promise<void> => {
+    await input.pressSequentially(command);
+    await input.press("Enter");
+  };
+  await expect(rows).toContainText("/Users/Public>");
+  await run("mediainfo desktop.ini");
+  await expect(rows).toContainText("General");
+  await run("qjs 6*7");
+  await expect(rows.getByText("42", { exact: true })).toBeVisible();
+  // 在隔离的浏览器文件系统中转换一份站点图标，验证原生 Worker 与 WASM。
+  await run("ffmpeg /System/LifeOS/favicon-48.png gif");
+  await expect(rows).toContainText(/frame=\s*1.*\/Users\/Public>/s);
+  await run("mediainfo /System/LifeOS/favicon-48.gif");
+  await expect(rows).toContainText(/Format\s+: GIF/);
+});
+
 test("public snapshot excludes management fields and local service data", async ({
   request,
 }) => {
@@ -34,6 +58,9 @@ test("public snapshot excludes management fields and local service data", async 
     /privateNote|updatedAt|"draft"|"version"|"published"/
   );
   const absentPaths = [
+    "/content/profile.json",
+    "/System/LifeOS/avatar.png",
+    "/System/Icons/48x48/lifeos-avatar.webp",
     "/server/content/seed.json",
     "/server/.runtime/key.json",
     "/api/profile",
@@ -55,8 +82,10 @@ test("public snapshot excludes management fields and local service data", async 
   expect((await request.get("/.index/fs.9p.json")).ok()).toBe(true);
   const release = (await (await request.get("/release.json")).json()) as {
     commit: string;
+    content: string;
     mode: string;
   };
+  expect(release.content).toBe("projects-only");
   expect(release.mode).toBe("static");
   expect(release.commit).toMatch(/^[a-f0-9]{40}$/);
 });

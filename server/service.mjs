@@ -2,12 +2,12 @@ import http from "node:http";
 import { lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { publicProject } from "./public-project.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const seed = JSON.parse(
   readFileSync(resolve(root, "content/seed.json"), "utf8")
 );
-const locales = ["zh", "en"];
 const imagePattern = /^[a-f\d-]+\.(png|jpg|webp)$/;
 const imageTypes = {
   ".jpg": "image/jpeg",
@@ -33,69 +33,6 @@ const requireObject = (value) => {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     throw new Error("INVALID_PUBLIC_CONTENT");
   return value;
-};
-const pickText = (value, fields) => {
-  requireObject(value);
-  return Object.fromEntries(
-    fields.map((field) => {
-      if (typeof value[field] !== "string")
-        throw new Error("INVALID_PUBLIC_CONTENT");
-      return [field, value[field]];
-    })
-  );
-};
-const publicProfile = (value) => {
-  const profile = pickText(value, ["name", "email", "github"]);
-  for (const field of ["headline", "bio", "education"])
-    profile[field] = pickText(value[field], locales);
-  return profile;
-};
-const publicProject = (value) => {
-  const project = pickText(value, [
-    "id",
-    "kind",
-    "accent",
-    "repository",
-    "website",
-    "video",
-  ]);
-  if (
-    !/^[\w-]+$/.test(project.id) ||
-    !["project", "tool", "contribution", "other"].includes(project.kind) ||
-    !Number.isInteger(value.order) ||
-    !Array.isArray(value.technology) ||
-    value.technology.some((item) => typeof item !== "string") ||
-    (value.featured !== undefined && typeof value.featured !== "boolean")
-  )
-    throw new Error("INVALID_PUBLIC_CONTENT");
-  for (const field of ["repository", "website", "video"]) {
-    if (project[field] && !/^https:\/\//.test(project[field]))
-      throw new Error("INVALID_PUBLIC_URL");
-  }
-  requireObject(value.translations);
-  project.translations = Object.fromEntries(
-    locales.map((locale) => [
-      locale,
-      pickText(value.translations[locale], [
-        "title",
-        "summary",
-        "background",
-        "contribution",
-        "detail",
-      ]),
-    ])
-  );
-  if (
-    value.imageId !== undefined &&
-    value.imageId !== null &&
-    (typeof value.imageId !== "string" || !imagePattern.test(value.imageId))
-  )
-    throw new Error("INVALID_PUBLIC_MEDIA");
-  project.order = value.order;
-  project.technology = [...value.technology];
-  project.featured = value.featured === true;
-  project.imageUrl = value.imageId ? `/media/${value.imageId}` : null;
-  return project;
 };
 
 const readPublishedContent = (dataDir) => {
@@ -130,27 +67,41 @@ const readPublishedContent = (dataDir) => {
       if (entry.published !== true) continue;
       published = entry;
     }
-    projects.push(publicProject(published));
-    if (stored && published.imageId) media.add(published.imageId);
+    const project = publicProject(published);
+    const { imageId } = published;
+    if (imageId !== undefined && imageId !== null) {
+      if (typeof imageId !== "string" || !imagePattern.test(imageId))
+        throw new Error("INVALID_PUBLIC_MEDIA");
+      if (stored) {
+        project.imageUrl = `/media/${imageId}`;
+        media.add(imageId);
+      }
+    }
+    projects.push(project);
   }
   return {
     media,
-    profile: publicProfile(source.profile),
     projects: projects.sort((a, b) => a.order - b.order),
   };
 };
 
-const inside = (base, filename) =>
-  filename === base || filename.startsWith(base + sep);
+// 同时检查请求路径和解析后的真实路径，防止旧资料通过别名暴露。
+const allowedStaticFile = (base, filename) =>
+  (filename === base || filename.startsWith(base + sep)) &&
+  filename.toLowerCase() !==
+    resolve(base, "content/profile.json").toLowerCase();
 const staticFile = (staticDir, pathname) => {
   const base = resolve(staticDir);
   let filename = resolve(base, `.${pathname}`);
-  if (!inside(base, filename)) return undefined;
+  if (!allowedStaticFile(base, filename)) return undefined;
   try {
     if (statSync(filename).isDirectory())
       filename = resolve(filename, "index.html");
     const canonical = realpathSync(filename);
-    if (!inside(realpathSync(base), canonical) || !statSync(canonical).isFile())
+    if (
+      !allowedStaticFile(realpathSync(base), canonical) ||
+      !statSync(canonical).isFile()
+    )
       return undefined;
     return canonical;
   } catch (error) {
@@ -222,7 +173,6 @@ export function createDevelopmentServer({ dataDir, staticDir } = {}) {
         !["GET", "HEAD"].includes(req.method)
       )
         return notFound(res);
-      if (path === "/api/profile") return send(res, 200, data.profile);
       if (path === "/api/projects") return send(res, 200, data.projects);
       if (/^\/api\/projects\/[^/]+$/.test(path)) {
         const found = data.projects.find(

@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { publicSnapshot } from "../../scripts/product/public-content.mjs";
 import { createDevelopmentServer } from "../service.mjs";
 
 const seed = () =>
@@ -46,11 +47,12 @@ const runtimeContent = () => {
   };
   published.translations.en.privateNote = privateMarker;
   published.translations.other = { title: privateMarker };
-  const profile = clone(original.profile);
-  profile.privateNote = privateMarker;
-  profile.bio.other = privateMarker;
   return {
-    profile,
+    profile: {
+      name: privateMarker,
+      email: privateMarker,
+      bio: { en: privateMarker },
+    },
     projects: [
       {
         id: published.id,
@@ -199,6 +201,7 @@ test("seed reads keep curated bilingual content and never create runtime files",
   const result = await call("/api/projects");
   assert.equal(result.status, 200);
   assert.equal(result.data.length, 16);
+  assert.deepEqual(result.data, publicSnapshot(seed()).projects);
   assert.deepEqual(
     ["project", "tool", "contribution", "other"].map(
       (kind) => result.data.filter((item) => item.kind === kind).length
@@ -218,14 +221,16 @@ test("seed reads keep curated bilingual content and never create runtime files",
     assert.equal("privateNote" in item, false);
     assert.equal("version" in item, false);
   }
-  assert.equal((await call("/api/profile")).status, 200);
+  assert.equal((await call("/api/profile")).status, 404);
   assert.equal((await call("/api/projects/aipm", { method: "HEAD" })).text, "");
   assert.equal(existsSync(dataDir), false);
   assert.deepEqual(treeSnapshot(directory), before);
 });
 
-test("existing content exposes only published project and nested profile whitelists", async (t) => {
+test("existing content exposes only approved project fields and omits owner links", async (t) => {
   const source = runtimeContent();
+  source.projects[0].published.repository = "https://github.com/YinCan/example";
+  source.projects[0].published.video = "https://example.org/?by=Yin%63an";
   const { call } = await fixture(t, { content: source });
   const list = await call("/api/projects");
   const profile = await call("/api/profile");
@@ -238,15 +243,10 @@ test("existing content exposes only published project and nested profile whiteli
     JSON.stringify([list.data, profile.data]).includes(privateMarker),
     false
   );
-  assert.deepEqual(Object.keys(profile.data).sort(), [
-    "bio",
-    "education",
-    "email",
-    "github",
-    "headline",
-    "name",
-  ]);
-  assert.deepEqual(Object.keys(profile.data.bio).sort(), ["en", "zh"]);
+  assert.equal(profile.status, 404);
+  assert.equal(detail.data.repository, "");
+  assert.equal(detail.data.video, "");
+  assert.equal(detail.data.website, source.projects[0].published.website);
   assert.deepEqual(Object.keys(detail.data).sort(), [
     "accent",
     "featured",
@@ -271,11 +271,14 @@ test("existing content exposes only published project and nested profile whiteli
   assert.equal(detail.data.imageUrl, null);
 });
 
-test("every supported HTTP method receives 404 at retired session and admin paths", async (t) => {
+test("every supported HTTP method receives 404 at retired profile, session and admin paths", async (t) => {
   const { call, directory } = await fixture(t, { content: runtimeContent() });
   const before = treeSnapshot(directory);
   for (const method of METHODS) {
     for (const path of [
+      "/api/profile",
+      "/api/profile/",
+      "/content/profile.json",
       "/api/session",
       "/api/session/",
       "/api/admin",
@@ -315,7 +318,6 @@ test("retired cookies, forged roles and authorization never alter public reads",
     images: { "aabbcc.png": png },
   });
   for (const path of [
-    "/api/profile",
     "/api/projects",
     "/api/projects/published-example",
     "/media/aabbcc.png",
@@ -459,6 +461,15 @@ test("static preview retains GET and HEAD while blocking outside files and retir
     prepare: ({ directory: target, staticDir }) => {
       writeFileSync(join(target, "private.txt"), privateMarker);
       symlinkSync(join(target, "private.txt"), join(staticDir, "outside.txt"));
+      mkdirSync(join(staticDir, "content"));
+      writeFileSync(
+        join(staticDir, "content", "profile.json"),
+        JSON.stringify({ name: privateMarker })
+      );
+      symlinkSync(
+        join(staticDir, "content", "profile.json"),
+        join(staticDir, "old-profile.json")
+      );
       mkdirSync(join(staticDir, "api", "session"), { recursive: true });
       writeFileSync(
         join(staticDir, "api", "session", "index.html"),
@@ -478,6 +489,9 @@ test("static preview retains GET and HEAD while blocking outside files and retir
   for (const path of [
     "/outside.txt",
     "/..%2fprivate.txt",
+    "/api/profile",
+    "/content/%70rofile.json",
+    "/old-profile.json",
     "/api/session",
     "/api/session/",
     "/api/unknown",
@@ -507,13 +521,18 @@ test("invalid stored content fails explicitly without fallback or repairs", (t) 
   const booleanPublished = runtimeContent();
   booleanPublished.projects[0].published = true;
   const malformedPublicField = runtimeContent();
-  malformedPublicField.profile.bio.en = { privateNote: privateMarker };
+  malformedPublicField.projects[0].published.translations.en.summary = {
+    privateNote: privateMarker,
+  };
+  const contact = runtimeContent();
+  contact.projects[0].published.translations.zh.detail = "test@example.org";
   const invalidMedia = runtimeContent();
   invalidMedia.projects[0].published.imageId = "../private.png";
   for (const [index, content] of [
     "{",
     JSON.stringify(booleanPublished),
     JSON.stringify(malformedPublicField),
+    JSON.stringify(contact),
     JSON.stringify(invalidMedia),
   ].entries()) {
     const dataDir = join(directory, String(index));

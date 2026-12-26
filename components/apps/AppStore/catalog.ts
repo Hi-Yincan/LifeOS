@@ -10,8 +10,8 @@ export type CatalogApp = {
 };
 const descriptions: Record<string, [string, string]> = {
   AppStore: [
-    "搜索、分类和打开桌面应用，收藏常用工具，添加自己的网页应用入口。",
-    "Find and launch desktop apps, save favorites, and add shortcuts to your own web apps.",
+    "查找桌面工具，收藏常用应用，添加网页快捷方式。",
+    "Find apps, save favorites and add web shortcuts.",
   ],
   BoxedWine: [
     "通过 Wine 运行部分 Windows .exe 程序及其 .zip 软件包，适合旧版软件和游戏。",
@@ -30,8 +30,8 @@ const descriptions: Record<string, [string, string]> = {
     "Build structures and explore block worlds in a sandbox game by placing and removing blocks.",
   ],
   Dashboard: [
-    "在统一看板中查看个人状况、会员、服务与服务器，使用合成示例体验筛选、详情和编辑。",
-    "Explore personal status, memberships, services and servers in one dashboard with interactive sample records.",
+    "查看服务器、服务和订阅的示例数据与趋势。",
+    "Explore sample trends for servers, services and subscriptions.",
   ],
   DevTools: [
     "查看本站的 JavaScript 控制台、页面元素和网络请求，辅助调试网页。",
@@ -52,6 +52,10 @@ const descriptions: Record<string, [string, string]> = {
   IRC: [
     "连接 IRC 聊天网络，加入频道参与群聊，或通过昵称与其他用户私聊。",
     "Connect to IRC networks, join channels for group conversations, and message other users by nickname.",
+  ],
+  Journal: [
+    "按主题阅读调试、部署与 AI 协作笔记。",
+    "Browse notes on debugging, deployment and AI by topic.",
   ],
   JSDOS: [
     "在 DOS 环境中运行旧游戏和程序，载入 .jsdos 游戏包、.zip 压缩包或 DOS .exe 文件。",
@@ -86,8 +90,8 @@ const descriptions: Record<string, [string, string]> = {
     "View images including PNG, JPEG, GIF, WebP, BMP, SVG, TIFF, and HEIC, with zoom, adjacent-image navigation, and full screen.",
   ],
   Portfolio: [
-    "了解 Yincan Huang 的项目与参与贡献，阅读项目详情，访问源码和在线演示。",
-    "Explore Yincan Huang's projects and contributions, read project details, and visit source repositories and live demos.",
+    "探索开源项目、工具与模型实验，查看技术细节。",
+    "Explore open-source projects, tools and model experiments.",
   ],
   Quake3: [
     "在 Quake III Arena 的竞技场中移动、拾取武器并与对手进行第一人称射击对战。",
@@ -104,6 +108,10 @@ const descriptions: Record<string, [string, string]> = {
   StableDiffusion: [
     "输入文字提示生成图片，并保存为 PNG；需要支持 WebGPU 的浏览器，首次使用需下载模型。",
     "Generate images from text prompts and save them as PNG. Requires WebGPU support and an initial model download.",
+  ],
+  Status: [
+    "浏览专注任务、音乐和近期活动的示例快照。",
+    "View a sample snapshot of focus, music and recent activity.",
   ],
   Terminal: [
     "用命令浏览和管理此桌面的文件、启动应用；输入 help 查看可用命令。",
@@ -128,6 +136,10 @@ const descriptions: Record<string, [string, string]> = {
   Vim: [
     "用 Vim 的普通、插入和命令模式编辑 .txt 文本及 .js、.py、.md 等源文件。",
     "Edit .txt files and source files such as .js, .py, and .md using Vim's normal, insert, and command modes.",
+  ],
+  Wallet: [
+    "查看模型、服务器、订阅与域名的示例支出。",
+    "See sample costs for AI, servers, subscriptions and domains.",
   ],
   Webamp: [
     "以经典 Winamp 界面播放 MP3，打开 .m3u/.pls/.asx 播放列表，并加载 .wsz 皮肤。",
@@ -159,7 +171,14 @@ export const catalog: CatalogApp[] = Object.entries(directory)
       icon: process.icon,
       id,
       name: process.title,
-      source: ["AppStore", "Dashboard", "Portfolio"].includes(id)
+      source: [
+        "AppStore",
+        "Dashboard",
+        "Journal",
+        "Portfolio",
+        "Status",
+        "Wallet",
+      ].includes(id)
         ? "adapted"
         : "native",
     };

@@ -185,7 +185,7 @@ function watchDesktop(boot, path, hash, size, length) {
         if (recovery.signal.aborted) return;
         recovery.abort();
         console.error("Desktop recovery failed", error);
-        boot.fail();
+        boot.fail("recovery");
       });
     }
   }, 500);

@@ -22,7 +22,6 @@ import {
 import {
   useNostrContacts,
   useUnreadStatus,
-  useWellKnownNames,
 } from "components/apps/Messenger/hooks";
 import {
   MessageProvider,
@@ -54,14 +53,9 @@ const VIEW_TITLES: Record<View, string> = {
 type NostrChatProps = {
   processId: string;
   setSigner: (signer: Signer) => void;
-  wellKnownNames: Record<string, string>;
 };
 
-const NostrChat: FC<NostrChatProps> = ({
-  processId,
-  setSigner,
-  wellKnownNames,
-}) => {
+const NostrChat: FC<NostrChatProps> = ({ processId, setSigner }) => {
   const { publicKey } = useMessageContext();
   const { setBlockedKeys, setDeletedChats, setSeenEventIds } =
     useHistoryContext();
@@ -87,7 +81,7 @@ const NostrChat: FC<NostrChatProps> = ({
   const [view, setView] = useState<View>("chats");
   const [selectedKeys, setSelectedKeys] = useState<string[]>();
   const { chatKeys, lastMessages, requestKeys, spamKeys, unreadMessages } =
-    useNostrContacts(publicKey, wellKnownNames);
+    useNostrContacts(publicKey);
   const unreadIds = new Set(unreadMessages.map(({ id }) => id));
   const unreadKeys = new Set(
     [...chatKeys, ...requestKeys, ...spamKeys].filter((key) =>
@@ -271,7 +265,6 @@ const NostrChat: FC<NostrChatProps> = ({
 const Messenger: FC<ComponentProcessProps> = ({ id }) => {
   const [signer, setSigner] = useState<Signer>();
   const initStarted = useRef(false);
-  const wellKnownNames = useWellKnownNames();
 
   useEffect(() => {
     if (initStarted.current) return;
@@ -285,11 +278,7 @@ const Messenger: FC<ComponentProcessProps> = ({ id }) => {
     <NostrProvider key={signer.publicKey} signer={signer}>
       <HistoryProvider>
         <MessageProvider>
-          <NostrChat
-            processId={id}
-            setSigner={setSigner}
-            wellKnownNames={wellKnownNames}
-          />
+          <NostrChat processId={id} setSigner={setSigner} />
         </MessageProvider>
       </HistoryProvider>
     </NostrProvider>

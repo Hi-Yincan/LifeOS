@@ -44,11 +44,78 @@ describe("hTML startup controller", () => {
     );
   });
 
-  it("cached readiness has no minimum playback duration", () => {
+  it("cached readiness without a renderer has no minimum playback duration", () => {
     window.eval(bootScript);
     completeAll();
     jest.advanceTimersByTime(16);
     expect(document.querySelector<HTMLElement>("#lifeos-boot")?.hidden).toBe(
+      true
+    );
+  });
+
+  it("only starts the camera after all stages and always releases a stalled transition", () => {
+    window.eval(bootScript);
+    const rise = jest.fn();
+    const stopStorm = jest.fn();
+    Object.assign(window.LifeOSBoot ?? {}, { rise, stopStorm });
+    jest.advanceTimersByTime(1900);
+    expect(rise).not.toHaveBeenCalled();
+    completeAll();
+    jest.advanceTimersByTime(16);
+    expect(rise).toHaveBeenCalledTimes(1);
+    expect(window.LifeOSBoot?.ready).toBe(false);
+    jest.advanceTimersByTime(1800);
+    expect([window.LifeOSBoot?.ready, window.LifeOSBoot?.rise]).toStrictEqual([
+      true,
+      undefined,
+    ]);
+    expect(stopStorm).toHaveBeenCalledTimes(1);
+  });
+
+  it("a resource error during the camera move cannot be bypassed by the final frame", () => {
+    window.eval(bootScript);
+    let end: (() => void) | undefined;
+    if (window.LifeOSBoot) {
+      window.LifeOSBoot.rise = (finish): void => {
+        end = finish;
+      };
+    }
+    completeAll();
+    jest.advanceTimersByTime(16);
+    expect(end).toBeDefined();
+    window.LifeOSBoot?.fail();
+    end?.();
+    jest.advanceTimersByTime(3000);
+    expect(window.LifeOSBoot?.ready).toBe(false);
+    expect(document.querySelector("#lifeos-root")?.hasAttribute("inert")).toBe(
+      true
+    );
+    expect(
+      document.querySelector<HTMLElement>("#lifeos-boot-retry")?.hidden
+    ).toBe(false);
+  });
+
+  it("a failed recovery still accepts all real stages from the original response", () => {
+    window.eval(bootScript);
+    window.LifeOSBoot?.fail("recovery");
+    jest.advanceTimersByTime(5100);
+    expect(
+      document.querySelector("#lifeos-boot-status")?.textContent
+    ).toContain("could not load");
+    expect(window.LifeOSBoot?.ready).toBe(false);
+    completeAll();
+    jest.advanceTimersByTime(16);
+    expect(window.LifeOSBoot?.ready).toBe(true);
+  });
+
+  it("a failed recovery cannot downgrade a required resource failure", () => {
+    window.eval(bootScript);
+    window.LifeOSBoot?.fail();
+    window.LifeOSBoot?.fail("recovery");
+    completeAll();
+    jest.advanceTimersByTime(5100);
+    expect(window.LifeOSBoot?.ready).toBe(false);
+    expect(document.querySelector("#lifeos-root")?.hasAttribute("inert")).toBe(
       true
     );
   });

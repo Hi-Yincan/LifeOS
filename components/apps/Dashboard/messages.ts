@@ -27,6 +27,7 @@ const messages = {
     sampleTime: "Sample time",
     serviceGroup: "Services",
     serviceNavigation: "Service views",
+    shortcuts: "Quick access",
     title: "Dashboard",
     unknownModule:
       "This view is not recognized. The overview is shown instead.",
@@ -59,6 +60,7 @@ const messages = {
     sampleTime: "示例时间",
     serviceGroup: "服务",
     serviceNavigation: "服务视图",
+    shortcuts: "快捷入口",
     title: "综合看板",
     unknownModule: "无法识别这个视图，已显示总览。",
   },

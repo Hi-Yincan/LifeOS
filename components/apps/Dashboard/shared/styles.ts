@@ -3,7 +3,8 @@ import Button from "styles/common/Button";
 
 export const Section = styled.section`
   display: grid;
-  gap: 10px;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
 `;
 export const SectionHeading = styled.div`
@@ -14,7 +15,8 @@ export const SectionHeading = styled.div`
   justify-content: space-between;
 
   h2 {
-    font-size: 15px;
+    font-size: 19px;
+    font-weight: 550;
     line-height: 1.4;
   }
 `;
@@ -24,10 +26,10 @@ export const MetricGrid = styled.div`
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
 `;
 export const Card = styled.div`
-  background: var(--hyc-bg);
-  border: 1px solid var(--hyc-line);
+  background: var(--hyc-panel);
+  border-radius: 8px;
   min-width: 0;
-  padding: 10px;
+  padding: 14px;
 `;
 export const CardGrid = styled.div`
   display: grid;
@@ -91,9 +93,9 @@ export const Field = styled.label`
 `;
 export const Notice = styled.p`
   background: var(--hyc-panel);
-  border: 1px solid var(--hyc-line);
+  border-left: 2px solid var(--hyc-selected-border);
   color: var(--hyc-muted);
-  padding: 6px 8px;
+  padding: 8px 10px;
 `;
 export const ActionButton = styled(Button)`
   width: auto;

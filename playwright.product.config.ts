@@ -19,6 +19,7 @@ export default defineConfig({
     "dashboard.spec.ts",
     "desktop-drag.spec.ts",
     "product.spec.ts",
+    "lifeos-ui.spec.ts",
     "public.spec.ts",
     "messenger-*.spec.ts",
   ],

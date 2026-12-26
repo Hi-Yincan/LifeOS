@@ -53,26 +53,6 @@ const getCommitHash = () => {
   return commit;
 };
 
-const getRepoUrl = () => {
-  let url = "";
-
-  try {
-    url = execSync("git config --get remote.origin.url", {
-      cwd: __dirname,
-    })
-      .toString()
-      .trim();
-
-    if (url.endsWith(".git")) {
-      url = url.slice(0, -4);
-    }
-  } catch {
-    // Ignore failure to get commit hash from git
-  }
-
-  return url;
-};
-
 const CODE_REPLACE_FUNCTIONS = [
   (html) => html.replace(/<noscript (.*)><\/noscript>/, ""),
   (html) => {
@@ -110,12 +90,6 @@ readdirSync(OUT_PATH).forEach(async (entry) => {
 
       minifiedHtml = changedCode;
     });
-
-    const repoUrl = getRepoUrl();
-
-    if (repoUrl) {
-      minifiedHtml = `<!-- ${repoUrl} -->\n${minifiedHtml}`;
-    }
 
     writeFileSync(fullPath, minifiedHtml);
   }

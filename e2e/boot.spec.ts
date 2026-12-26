@@ -23,9 +23,12 @@ test("startup paints before application scripts and styles arrive", async ({
   await expect(page.getByRole("navigation", { name: "Taskbar" })).toHaveCount(
     0
   );
-  expect(
-    await boot.locator("svg").evaluate((el) => el.getBoundingClientRect().width)
-  ).toBe(56);
+  await expect(boot.locator(".boot-name")).toHaveText("LifeOS");
+  await expect(boot.locator("#lifeos-sea")).toHaveAttribute(
+    "data-view",
+    "surface"
+  );
+  await expect(boot.locator("#lifeos-sea")).toHaveCSS("opacity", "1");
   await page.screenshot({ path: testInfo.outputPath("startup-desktop.png") });
   release();
   await expect(boot).toBeHidden({ timeout: 20000 });
@@ -33,6 +36,63 @@ test("startup paints before application scripts and styles arrive", async ({
     page.getByRole("button", { exact: true, name: "Portfolio" })
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("#lifeos-sea")).toHaveCount(0);
+});
+
+test("waves submerge the camera, resurface and give way to the real wallpaper", async ({
+  page,
+}, testInfo) => {
+  const { release } = await pauseBoot(page);
+  const water = page.locator("#lifeos-sea");
+  const root = page.locator("#lifeos-root");
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(water).toHaveAttribute("data-view", "underwater", {
+      timeout: 9000,
+    });
+    await expect(root).toHaveAttribute("inert", "");
+    await page.screenshot({ path: testInfo.outputPath("underwater.png") });
+    await expect(water).toHaveAttribute("data-view", "surface");
+  } finally {
+    release();
+  }
+  await expect(water).toHaveAttribute("data-view", "rising");
+  await expect(root).toHaveAttribute("inert", "");
+  await expect(root.locator('main > canvas[aria-hidden="true"]')).toBeVisible();
+  const desktop = root.locator('main > ol[aria-label="Desktop"]');
+  await expect(desktop).toHaveCSS("opacity", "0");
+  await page.keyboard.press("Escape");
+  await expect(water).toHaveCount(0);
+  await expect(root).not.toHaveAttribute("inert");
+  await expect(desktop).toHaveCSS("opacity", "1");
+  await expect(page.locator("#lifeos-boot")).toBeHidden();
+});
+
+test("the static seascape can complete without an ocean WebGL context", async ({
+  page,
+}) => {
+  const { release } = await pauseBoot(page);
+  await page.addInitScript(() => {
+    const native = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value(this: HTMLCanvasElement, ...args: Parameters<typeof native>) {
+        // eslint-disable-next-line unicorn/no-null -- 浏览器不支持所请求的上下文时返回 null。
+        return this.id === "lifeos-sea" ? null : native.apply(this, args);
+      },
+      writable: true,
+    });
+  });
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.locator(".boot-coast")).toBeVisible();
+    await expect(page.locator("#lifeos-sea")).toHaveCSS("opacity", "0");
+    await expect(page.locator("#lifeos-root")).toHaveAttribute("inert", "");
+  } finally {
+    release();
+  }
+  await expect(page.locator("#lifeos-boot")).toBeHidden();
+  await expect(page.getByRole("button", { name: "My PC" })).toBeVisible();
 });
 
 for (const manifest of ["_ssgManifest", "_buildManifest"] as const) {
@@ -333,10 +393,14 @@ test.describe("Chinese startup and reduced motion", () => {
     await expect(page.getByRole("status")).toHaveText("正在启动系统…");
     expect(
       await page
-        .locator(".boot-dots i")
+        .locator(".boot-tide i")
         .first()
         .evaluate((el) => getComputedStyle(el).animationName)
     ).toBe("none");
+    await expect(page.locator("#lifeos-sea")).toHaveAttribute(
+      "data-view",
+      "still"
+    );
     expect(
       await page.locator("#lifeos-boot").evaluate((el) => el.scrollWidth)
     ).toBe(390);

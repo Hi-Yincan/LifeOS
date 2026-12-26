@@ -51,7 +51,7 @@
 | P01 | As a visitor, I want to enter the desktop and choose which app to open. | 无参数访问不自动打开应用；保留作品集与原生 App 的显式深链接；可从桌面重新打开作品集 |
 | P02 | As a visitor, I want to distinguish personal projects from contributions so that I understand the author's role. | 分类明确；具体贡献有证据才写；列表、详情和语言版本保持同一归属 |
 | P03 | As a visitor, I want a stable project link so that I can revisit or share the work. | 直接打开、刷新、前进后退定位一致；未发布/下架返回明确不可用状态；不破坏既有项目路径 |
-| P04 | As a visitor, I want clear source and trial links so that I can explore the project. | HTTPS 外链、新标签打开、链接性质明确；项目官网不冒充已经验证的在线 Demo；无官网时仅显示源码 |
+| P04 | As a visitor, I want clear source and trial links so that I can explore the project. | HTTPS 外链在 LifeOS 浏览器中打开。明确区分项目官网、在线体验与源码，仅显示可用的入口 |
 | P05 | As a visitor, I want to explore existing apps so that this still feels like a useful OS. | 原有 App 注册与资源保留；新增应用不替换原应用；浏览器内文件操作与服务器内容管理隔离 |
 | P06 | As the owner, I want to enter management from Settings without an account system. | 从开始菜单左侧栏→系统设置→站点维护进入；作品集不带设置按钮；不要求用户名，密钥不进前端包或 URL，API 独立验证会话 |
 | P07 | As the owner, I want to revise drafts before publishing so that visitors never see unfinished edits. | 两种语言可分别编辑；草稿保存不改变公开快照；发布校验必填字段；已发布内容编辑后需再次发布 |

@@ -198,7 +198,10 @@ for (let attempt = 0; attempt < 24; attempt++) {
   );
   const release = JSON.parse(json);
   if (release.publisher?.runId === id) {
-    assert.equal(release.publisher.repository, publisher);
+    assert.ok(
+      !("repository" in release.publisher),
+      "公开版本信息中包含仓库账号"
+    );
     assert.equal(release.publisher.commit, config);
     assert.equal(release.commit, commit);
     assert.equal(release.dirty, false);

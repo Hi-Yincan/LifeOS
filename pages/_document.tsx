@@ -10,6 +10,7 @@ import { ServerStyleSheet } from "styled-components";
 import BootHead from "components/system/Boot/BootHead";
 import BootScreen, { bootStyles } from "components/system/Boot/BootScreen";
 import { bootScript } from "components/system/Boot/bootstrap";
+import { stormScript } from "components/system/Boot/storm";
 import { DEFAULT_LOCALE } from "utils/constants";
 
 const withStyledComponents = async (
@@ -61,6 +62,8 @@ class Document extends NextDocument {
               </div>
               {/* eslint-disable-next-line react/no-danger -- 仅注入仓库内固定启动脚本，不包含用户输入。 */}
               <script dangerouslySetInnerHTML={{ __html: bootScript }} />
+              {/* eslint-disable-next-line react/no-danger -- 海面和船体全部由固定的本地源码生成。 */}
+              <script dangerouslySetInnerHTML={{ __html: stormScript }} />
             </>
           ) : (
             <Main />

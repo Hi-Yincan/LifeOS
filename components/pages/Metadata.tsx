@@ -23,7 +23,7 @@ const Metadata: FC = () => {
       <link href={author.url} rel="canonical" />
       <meta content="website" property="og:type" />
       <meta content={author.url} property="og:url" />
-      <meta content={`${author.url}${site.icon}`} property="og:image" />
+      <meta content={`${author.url}${site.shareImage}`} property="og:image" />
       <meta content={description} property="og:description" />
       {useCursor()}
     </Head>

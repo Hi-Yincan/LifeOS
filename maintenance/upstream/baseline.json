@@ -45,7 +45,10 @@
     "Portfolio",
     "SystemSettings",
     "AppStore",
-    "Dashboard"
+    "Dashboard",
+    "Journal",
+    "Status",
+    "Wallet"
   ],
   "decisionIssue": 11,
   "implementationIssue": 21,

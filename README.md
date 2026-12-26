@@ -1,4 +1,4 @@
-# LifeOS · Yincan Huang
+# LifeOS
 
 基于 daedalOS 的个人站。正式前端源码直接位于此仓库；`research/` 是冻结研究归档，不参与产品构建。默认进入桌面，保留原生 App，增加作品集、应用商店及系统设置。
 
@@ -12,7 +12,7 @@ yarn build
 yarn preview:local
 ```
 
-访问 `http://127.0.0.1:4392`。本地预览、浏览器验收和 Pages 共用 `yarn build` 生成的 `out/`。作品集直接读取 `/content/profile.json` 和 `/content/projects.json`。构建和预览都不读取 `server/.runtime/`。可用 `LIFEOS_PORT` 更改预览端口。
+访问 `http://127.0.0.1:4392`。本地预览、浏览器验收和 Pages 共用 `yarn build` 生成的 `out/`。作品集只读取 `/content/projects.json`，不提供个人资料快照。构建和预览都不读取 `server/.runtime/`。可用 `LIFEOS_PORT` 更改预览端口。
 
 `yarn dev` 启动前生成相同的公开快照和索引，支持 Next 热更新。检查内嵌首页与断线恢复时请使用构建后的预览。需要单独调试旧数据读取时，见[本地只读服务](server/README.md)。
 
@@ -35,7 +35,11 @@ yarn e2e:product
 yarn upstream:check
 ```
 
-LifeOS 只提供一套站点。所有人读取相同的公开内容，网站不提供登录或管理功能。原生编辑器、文件工具和商店本机清单继续保留。Messenger 支持本地头像编辑、背景图预设和 Yincan Huang 预置联系人，实际收发与跨设备验证继续由 #20 跟踪，详见 [Messenger 资料编辑](specs/development/messenger-picture.md)。
+LifeOS 只提供一套站点。所有人读取相同的公开内容，网站不提供登录或管理功能。原生编辑器、文件工具和商店本机清单继续保留。Messenger 保留访客自己的头像编辑和背景预设，取消站长预置联系人。实际收发与跨设备验证继续由 #20 跟踪。
+
+首次进入时展示暴风海面。资源就绪后镜头抬向桌面星空。点击或按 Enter、Esc 可以跳过抬头过渡。开启系统的减少动态效果选项后使用静止画面。详见[启动说明](specs/development/resource-ready-boot.md)和[新版应用及隐私约定](specs/development/storm-and-apps.md)。
+
+网页链接在 LifeOS 浏览器里打开。作品集、商店和看板的网页入口支持右键复制地址，便于访问限制嵌入的站点。网站和作品集图标使用本地保存的 GitHub 头像，社交分享图保留 LifeOS 标识。
 
 ## 发布到 hyc.ac
 

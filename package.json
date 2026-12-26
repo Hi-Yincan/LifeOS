@@ -1,9 +1,9 @@
 {
   "name": "lifeos",
   "version": "2.0.0",
-  "description": "Yincan Huang — open-source projects and contributions.",
+  "description": "LifeOS — a web desktop for open-source projects, tools and notes.",
   "author": {
-    "name": "Yincan Huang",
+    "name": "LifeOS",
     "url": "https://hyc.ac"
   },
   "license": "MIT",
@@ -142,6 +142,7 @@
     "postcss-styled-syntax": "^0.7.3",
     "react-draggable": "^4.7.2",
     "serve": "^14.2.6",
+    "sharp": "^0.35.4",
     "stylelint": "^17.16.0",
     "stylelint-config-standard": "^40.0.0",
     "stylelint-order": "^8.1.1",
