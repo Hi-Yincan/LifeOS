@@ -45,6 +45,8 @@ node scripts/product/publish-pages.mjs "$SOURCE_SHA" --pin --deploy
 
 工作流按系统、架构、Node、Yarn、依赖清单、锁文件和本地依赖包精确匹配项目依赖，命中后仍执行冻结锁文件的安装检查。浏览器按 Playwright 版本清单缓存。在 GitHub 托管的 Ubuntu 上只安装测试使用的 Chromium headless shell。如果运行环境变化后缺少系统库，浏览器无法启动时检查会失败。
 
+产品浏览器测试在本机和 CI 默认使用一个工作进程。每个浏览器都会绘制海面和星空，三个实例并发时，软件渲染可能拖慢桌面首帧并触发应用可见性超时。串行运行保留正常动画、原有等待时限和所有断言。
+
 `LIFEOS_MINIFY_CACHE=1` 允许复用 `public/Program Files` 和 `public/System` 下静态脚本的压缩结果。缓存按 Node 版本、压缩脚本、锁文件与源码内容隔离，损坏的条目会报告并重新压缩。Next 代码、内联 Worker、内容导出和索引每次重新生成。缓存位于 `.cache/terser`，不进入 `out/`。本地默认关闭。
 
 ## 回退
