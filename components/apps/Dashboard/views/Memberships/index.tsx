@@ -51,6 +51,7 @@ import {
   SummaryStrip,
   TableRegion,
 } from "components/apps/Dashboard/views/Memberships/styles";
+import BrowserLink from "components/system/LifeOS/BrowserLink";
 
 type MembershipContentProps = DashboardViewProps & {
   category: "" | Membership["category"];
@@ -206,9 +207,7 @@ const MembershipContent = ({
             </ActionButton>
           )}
           {url ? (
-            <a href={url} rel="noopener noreferrer" target="_blank">
-              {t.management}
-            </a>
+            <BrowserLink href={url}>{t.management}</BrowserLink>
           ) : (
             <Muted>{t.noManagement}</Muted>
           )}

@@ -1,10 +1,13 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import styled from "styled-components";
 import {
   type ChartPoint,
   type DashboardLocale,
 } from "components/apps/Dashboard/model";
-import { getChartGeometry } from "components/apps/Dashboard/shared/chart";
+import {
+  type ChartGeometry,
+  getChartGeometry,
+} from "components/apps/Dashboard/shared/chart";
 import {
   formatDateTime,
   formatNumber,
@@ -17,13 +20,15 @@ import {
 
 export type BadgeTone = "danger" | "neutral" | "success" | "warning";
 const StyledBadge = styled.span<{ $tone: BadgeTone }>`
-  border: 1px solid var(--hyc-line);
-  color: ${({ $tone }) => ({ danger: "#ecadad", neutral: "var(--hyc-muted)", success: "#a2d4af", warning: "#e9c67a" })[$tone]};
+  background: ${({ $tone }) => ({ danger: "rgb(251 140 140 / 10%)", neutral: "rgb(155 182 213 / 10%)", success: "rgb(103 214 172 / 10%)", warning: "rgb(240 189 98 / 10%)" })[$tone]};
+  border-radius: 5px;
+  color: ${({ $tone }) => ({ danger: "#ffa9a9", neutral: "var(--hyc-muted)", success: "#8ce1ba", warning: "#f5cd87" })[$tone]};
   display: inline-block;
   font-size: 11px;
+  font-weight: 500;
   justify-self: start;
   max-width: 100%;
-  padding: 1px 5px;
+  padding: 2px 6px;
   width: fit-content;
 `;
 export const StatusBadge = ({
@@ -34,7 +39,8 @@ export const StatusBadge = ({
   tone?: BadgeTone;
 }): ReactNode => <StyledBadge $tone={tone}>{label}</StyledBadge>;
 const StyledEmpty = styled.div`
-  border: 1px solid var(--hyc-line);
+  background: var(--hyc-panel);
+  border-radius: 8px;
   display: grid;
   gap: 6px;
   padding: 24px 12px;
@@ -85,6 +91,78 @@ export const Metric = ({
     {detail && <Muted>{detail}</Muted>}
   </Card>
 );
+export const TrendPlot = ({
+  label,
+  segments,
+}: {
+  label: string;
+  segments: ChartGeometry["segments"];
+}): ReactNode => {
+  const gradient = useId();
+
+  return (
+    <svg
+      aria-label={label}
+      color="var(--hyc-accent)"
+      preserveAspectRatio="none"
+      role="img"
+      viewBox="0 0 300 80"
+    >
+      <title>{label}</title>
+      <defs>
+        <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity=".3" />
+          <stop offset="1" stopColor="currentColor" stopOpacity=".02" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M8 10H292M8 40H292M8 70H292"
+        fill="none"
+        stroke="var(--hyc-line)"
+        strokeDasharray="3 4"
+        vectorEffect="non-scaling-stroke"
+      />
+      {segments.map((points) => {
+        const first = points[0];
+        const last = points[points.length - 1];
+        const curve = points.map(({ x, y }) => `${x},${y}`).join(" ");
+
+        return (
+          <g key={first.at}>
+            {points.length > 1 && (
+              <>
+                <polygon
+                  fill={`url(#${gradient})`}
+                  points={`${first.x},80 ${curve} ${last.x},80`}
+                />
+                <polyline
+                  fill="none"
+                  points={curve}
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </>
+            )}
+            <line
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeWidth="5"
+              vectorEffect="non-scaling-stroke"
+              x1={last.x}
+              x2={last.x}
+              y1={last.y}
+              y2={last.y}
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+};
+
 const Chart = styled.figure`
   display: grid;
   gap: 6px;
@@ -137,44 +215,7 @@ export const MiniChart = ({
         <Muted>{range}</Muted>
       </figcaption>
       {geometry.segments.length > 0 ? (
-        <svg
-          aria-label={`${label}: ${range}`}
-          preserveAspectRatio="none"
-          role="img"
-          viewBox="0 0 300 80"
-        >
-          <title>{label}</title>
-          <path
-            d="M8 72H292"
-            fill="none"
-            stroke="var(--hyc-line)"
-            vectorEffect="non-scaling-stroke"
-          />
-          {geometry.segments.map((segment) =>
-            segment.length === 1 ? (
-              <line
-                key={segment[0].at}
-                stroke="var(--hyc-accent)"
-                strokeLinecap="round"
-                strokeWidth="4"
-                vectorEffect="non-scaling-stroke"
-                x1={segment[0].x}
-                x2={segment[0].x}
-                y1={segment[0].y}
-                y2={segment[0].y}
-              />
-            ) : (
-              <polyline
-                key={segment[0].at}
-                fill="none"
-                points={segment.map(({ x, y }) => `${x},${y}`).join(" ")}
-                stroke="var(--hyc-accent)"
-                strokeWidth="1.5"
-                vectorEffect="non-scaling-stroke"
-              />
-            )
-          )}
-        </svg>
+        <TrendPlot label={`${label}: ${range}`} segments={geometry.segments} />
       ) : (
         <Muted>
           {locale === "zh" ? "暂无可绘制样本" : "No samples to plot"}

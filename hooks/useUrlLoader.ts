@@ -5,11 +5,10 @@ import { useProcessesActions } from "contexts/process";
 import processDirectory from "contexts/process/directory";
 import { useSessionLoaded } from "contexts/session";
 import { getExtension, getSearchParam, isYouTubeUrl } from "utils/functions";
+import { parseWebLink } from "utils/webLink";
 
 const isBrowserUrl = (url: string): boolean =>
-  url.startsWith("http://") ||
-  url.startsWith("https://") ||
-  url.startsWith("chrome://");
+  url.startsWith("chrome://") || Boolean(parseWebLink(url));
 
 const useUrlLoader = (): void => {
   const { exists, stat } = useFileSystemActions();
@@ -56,9 +55,7 @@ const useUrlLoader = (): void => {
 
       loadInitialApp(lcAppNames[app.toLowerCase()]);
     } else if (url) {
-      if (isYouTubeUrl(url)) {
-        loadInitialApp("VideoPlayer");
-      } else if (isBrowserUrl(url)) {
+      if (isBrowserUrl(url)) {
         loadInitialApp("Browser");
       } else {
         try {

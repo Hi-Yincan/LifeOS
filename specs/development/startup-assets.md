@@ -1,5 +1,7 @@
 # 首屏头像资源优化
 
+2026-12-26 更新。网站和作品集共用 GitHub 头像图标，分享图使用星浪标识。当前生成工具使用 sharp，倍率选择和启动预算仍有效。详见[图标与隐私约定](storm-and-apps.md)。下文关于旧文件路径、个人简介和原生成工具的说明仅作历史记录。
+
 关联 Issue：[#54](https://github.com/Hi-Yincan/LifeOS/issues/54)。延续[资源就绪启动屏](resource-ready-boot.md)，优化实际下载量。
 
 ## 范围与实现

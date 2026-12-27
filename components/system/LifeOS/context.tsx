@@ -27,66 +27,44 @@ export type Project = {
   video: string;
   website: string;
 };
-export type Profile = {
-  bio: Record<Locale, string>;
-  education: Record<Locale, string>;
-  email: string;
-  github: string;
-  headline: Record<Locale, string>;
-  name: string;
-};
 export const messages = {
   en: {
-    about: "About",
-    aboutHint:
-      "Turning questions into open-source work that others can read, use and build on.",
     all: "All work",
-    author: "Yincan Huang",
     automatic: "Follow browser",
     back: "Back to projects",
     background: "Background",
     browse: "Explore work",
     close: "Close",
     collection: "Selected work",
-    collectionHint:
-      "From the first question to the open-source implementation.",
-    contact: "Get in touch",
     contributed: "Contributions",
-    contribution: "My contribution",
-    contributions: "Open-source contributions",
-    detail: "About this project",
-    education: "Education",
-    email: "Send email",
+    contribution: "Contribution",
+    copyLink: "Copy link address",
+    detail: "Project notes",
     empty: "No matching projects",
     emptyHint: "Try another keyword, or explore all work.",
-    error: "Something went wrong. Please try again.",
-    fallback: "Showing original text",
+    error: "Could not load projects",
     language: "Language & region",
-    languages: "Chinese & English",
     loading: "Loading…",
     maximize: "Maximize",
     media: "Project media",
     minimize: "Minimize",
     missing: "This project is not available",
-    missingHint: "This project could not be found. Explore the other work.",
-    offline: "The content service is currently unavailable",
-    openSource: "Open source",
+    missingHint: "Check the link or explore the other projects.",
+    openInBrowser: "Open in LifeOS Browser",
     other: "Other",
-    overview: "Overview",
+    overview: "Studio",
     portfolio: "Portfolio",
     preferenceHint:
       "Your language preference stays in this browser. Language changes do not alter schedule time zones.",
     products: "Products",
-    profile: "About me",
     projects: "Projects",
     restore: "Open",
     retry: "Try again",
     search: "Search projects or technology",
     see: "View project",
     settings: "System settings",
-    skillHint: "Based on public project technology",
     source: "View source",
-    stack: "Tools & interests",
+    stack: "Technology",
     timezone: "Current time zone",
     tools: "Tools",
     updated: "Content updated",
@@ -95,53 +73,41 @@ export const messages = {
     visit: "Open project",
   },
   zh: {
-    about: "关于我",
-    aboutHint: "在开源实践中，把关注的问题变成可阅读、可使用的作品。",
     all: "全部作品",
-    author: "Yincan Huang",
     automatic: "跟随浏览器",
     back: "返回作品",
     background: "项目背景",
     browse: "浏览作品",
     close: "关闭",
     collection: "精选作品",
-    collectionHint: "从项目背景到开源实现，每项作品都有自己的起点。",
-    contact: "联系我",
     contributed: "贡献",
-    contribution: "我的贡献",
-    contributions: "开源贡献",
+    contribution: "项目贡献",
+    copyLink: "复制链接地址",
     detail: "项目介绍",
-    education: "学习经历",
-    email: "发送邮件",
     empty: "没有找到匹配的作品",
     emptyHint: "试试其他关键词，或查看全部作品。",
-    error: "操作未完成，请重试",
-    fallback: "当前显示原文",
+    error: "作品加载失败",
     language: "语言与地区",
-    languages: "中英双语",
     loading: "正在加载…",
     maximize: "最大化",
     media: "项目媒体",
     minimize: "最小化",
     missing: "找不到此作品",
-    missingHint: "暂时无法找到这项作品，可以查看其他作品。",
-    offline: "暂时无法连接内容服务",
-    openSource: "开源项目",
+    missingHint: "请检查链接，或浏览其他作品。",
+    openInBrowser: "在 LifeOS 浏览器中打开",
     other: "其他",
-    overview: "概览",
-    portfolio: "个人作品集",
+    overview: "工作台",
+    portfolio: "作品集",
     preferenceHint: "语言选择会保存在此浏览器，切换不会改变日程的时区。",
     products: "产品",
-    profile: "个人简介",
     projects: "作品",
     restore: "打开",
     retry: "重试",
     search: "搜索作品或技术",
     see: "查看详情",
     settings: "系统设置",
-    skillHint: "根据项目公开技术栈整理",
     source: "查看源码",
-    stack: "技术与方向",
+    stack: "技术栈",
     timezone: "当前时区",
     tools: "工具",
     updated: "内容更新",
@@ -152,22 +118,27 @@ export const messages = {
 };
 export type Message = keyof typeof messages.zh;
 type Settings = { language: "auto" | Locale };
-type Content = { profile: Profile; projects: Project[] };
+type PortfolioRoute = "lab" | "overview" | "projects" | `project/${string}`;
 type LifeOSContext = {
-  errorText: (error: unknown) => string;
   locale: Locale;
-  navigate: (route: string) => void;
+  navigate: (route: PortfolioRoute) => void;
   preferences: Settings;
-  request: <K extends keyof Content>(resource: K) => Promise<Content[K]>;
-  route: string;
+  route: PortfolioRoute;
   setPreference: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   t: (key: Message) => string;
 };
 const Context = createContext<LifeOSContext | undefined>(undefined);
-const getRoute = (): string =>
-  new URLSearchParams(location.search).get("project")
-    ? `project/${new URLSearchParams(location.search).get("project")}`
-    : new URLSearchParams(location.search).get("view") || "overview";
+const getRoute = (): PortfolioRoute => {
+  const params = new URLSearchParams(location.search);
+  const project = params.get("project");
+  if (project) return `project/${project}`;
+  const view = params.get("view");
+  if (view === "lab" || view === "projects") return view;
+  // 已退役的页面链接只展示公开作品。
+  return view && view !== "overview" && view !== "studio"
+    ? "projects"
+    : "overview";
+};
 export const useLifeOS = (): LifeOSContext => {
   const value = useContext(Context);
   if (!value) throw new Error("LifeOS context missing");
@@ -179,7 +150,7 @@ export const LifeOSProvider: FC = ({ children }) => {
     language: "auto",
   });
   const [browserLocale, setBrowserLocale] = useState<Locale>("en");
-  const [route, setRoute] = useState("overview");
+  const [route, setRoute] = useState<PortfolioRoute>("overview");
   useEffect(() => {
     // Preserve the language choice, discard retired concept-only shell/style preferences.
     try {
@@ -235,18 +206,7 @@ export const LifeOSProvider: FC = ({ children }) => {
       }
       return next;
     });
-  const request = useCallback(
-    async <K extends keyof Content>(resource: K): Promise<Content[K]> => {
-      const response = await fetch(`/content/${resource}.json`, {
-        credentials: "omit",
-        method: "GET",
-      });
-      if (!response.ok) throw new Error("REQUEST_FAILED");
-      return response.json() as Promise<Content[K]>;
-    },
-    []
-  );
-  const navigate = (next: string): void => {
+  const navigate = (next: PortfolioRoute): void => {
     const url = new URL(location.href);
     url.searchParams.set("app", "Portfolio");
     url.searchParams.delete("project");
@@ -261,15 +221,12 @@ export const LifeOSProvider: FC = ({ children }) => {
     (key: Message): string => messages[locale][key],
     [locale]
   );
-  const errorText = useCallback((): string => t("error"), [t]);
   return (
     <Context.Provider
       value={{
-        errorText,
         locale,
         navigate,
         preferences,
-        request,
         route,
         setPreference,
         t,

@@ -9,6 +9,43 @@ const bundleAnalyzer = process.env.npm_config_argv?.includes(
 const path = require("path");
 const webpack = require("webpack");
 
+// 这些模块还会把 import.meta.url 用作动态资源基址，默认值会包含构建机目录。
+// 静态 new URL 和 Worker 依赖仍交给 webpack 的专用解析器。
+/** @type {import("webpack").WebpackPluginInstance} */
+const browserAssetBase = {
+  apply(compiler) {
+    const name = "LifeOSBrowserAssetBase";
+    const { dependencies, RuntimeGlobals } = compiler.webpack;
+    const browserPackages =
+      /[\\/]node_modules[\\/](?:mediainfo\.js|@jitl[\\/]quickjs-wasmfile-release-sync|@ffmpeg[\\/]ffmpeg)[\\/]/;
+
+    compiler.hooks.compilation.tap(
+      name,
+      (_compilation, { normalModuleFactory }) => {
+        for (const type of ["javascript/auto", "javascript/esm"]) {
+          normalModuleFactory.hooks.parser.for(type).tap(name, (parser) => {
+            parser.hooks.expression
+              .for("import.meta.url")
+              .tap({ name, stage: -100 }, (expression) => {
+                const { module } = parser.state;
+                if (!browserPackages.test(module.resource || "")) return;
+                const base = RuntimeGlobals.baseURI;
+                const dependency = new dependencies.ConstDependency(
+                  base,
+                  expression.range,
+                  [base]
+                );
+                dependency.loc = expression.loc;
+                module.addPresentationalDependency(dependency);
+                return true;
+              });
+          });
+        }
+      }
+    );
+  },
+};
+
 /**
  * @type {import("next").NextConfig}
  * */
@@ -62,6 +99,7 @@ const nextConfig = {
     "prettier",
   ],
   webpack: (config, { dev, isServer }) => {
+    if (!isServer) config.plugins.push(browserAssetBase);
     if (!dev && !isServer) {
       // 内嵌的银河 worker 使用 blob URL，渲染器须随 worker 一起交付。
       const { splitChunks } = config.optimization;

@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | 应用注册与装配 | contexts/process/directory.ts、pages/_app.tsx、pages/index.tsx | 33 个原生进程、3 个产品进程；Provider 顺序；默认桌面与深链接 |
 | 自有 UI 与内容 | components/apps/Portfolio、AppStore、components/system/LifeOS | 原生样式、关闭保护、双语、编辑发布流程 |
-| 系统适配 | StartMenu Sidebar、Window Titlebar、useProcessContextState | 侧栏4入口、设置单实例、窗口操作与未保存提示 |
-| 站点身份 | lifeos.json、utils/constants.ts、Metadata、useFaviconAndTitle | Yincan Huang、hyc.ac、头像与分享信息；清理文件不得回流 |
+| 系统适配 | StartMenu Sidebar、Window Titlebar、useProcessContextState、useLinkHandler、useUrlLoader | 侧栏入口、设置单实例、窗口操作与未保存提示。网页入口由 LifeOS 浏览器打开，保留本机文件关联 |
+| 站点身份 | lifeos.json、utils/constants.ts、Metadata、useFaviconAndTitle、generate-site-icons.mjs | LifeOS、hyc.ac、标签页和作品集共用圆形头像。分享图保留星浪标识，旧个人资料和站长账号不得回流 |
 | 上游作者入口清理 | Browser/config及index、Messenger/hooks、Webamp/functions | 不预置他人身份；不删除应用；不假设新域名获得第三方 CORS 许可 |
 | 构建与工具 | package.json、scripts、tsconfig、oxlint、jest、工作流 | 不从研究目录取源码；不自动升级依赖；不部署；保留必须的 .index |
 | 上游资产退役 | favicon.ico、screenshot.png、旧 RSS/robots 生成链 | 删除是明确的产品差异，升级时复核引用和生成器 |

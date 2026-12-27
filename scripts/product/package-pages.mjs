@@ -13,11 +13,8 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const out = resolve(root, "out");
 const site = JSON.parse(readFileSync(resolve(root, "lifeos.json"), "utf8"));
-for (const file of [
-  "content/profile.json",
-  "content/projects.json",
-  ".index/fs.9p.json",
-]) {
+assert.deepEqual(readdirSync(resolve(out, "content")), ["projects.json"]);
+for (const file of ["content/projects.json", ".index/fs.9p.json"]) {
   JSON.parse(readFileSync(resolve(out, file), "utf8"));
 }
 for (const file of ["server", ".runtime", ".git", "api", "private"])
@@ -52,6 +49,7 @@ writeFileSync(
   JSON.stringify(
     {
       commit,
+      content: "projects-only",
       dirty,
       mode: "static",
       builtAt: new Date().toISOString(),

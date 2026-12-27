@@ -133,6 +133,14 @@ const directory: Processes = {
     libs: ["/Program Files/kiwiirc/index.html"],
     title: "IRC",
   },
+  Journal: {
+    backgroundColor: "#202020",
+    Component: dynamic(() => import("components/apps/Journal")),
+    defaultSize: { height: 620, width: 820 },
+    icon: "/System/LifeOS/journal.svg",
+    singleton: true,
+    title: "Journal",
+  },
   JSDOS: {
     autoSizing: true,
     backgroundColor: "#000",
@@ -340,6 +348,14 @@ const directory: Processes = {
     singleton: true,
     title: "Stable Diffusion",
   },
+  Status: {
+    backgroundColor: "#202020",
+    Component: dynamic(() => import("components/apps/Status")),
+    defaultSize: { height: 560, width: 760 },
+    icon: "/System/LifeOS/status.svg",
+    singleton: true,
+    title: "Status",
+  },
   SystemSettings: {
     backgroundColor: "#202020",
     Component: dynamic(() => import("components/system/LifeOS/Settings")),
@@ -448,6 +464,14 @@ const directory: Processes = {
     libs: ["/Program Files/Vim.js/vim.js"],
     singleton: true,
     title: "Vim",
+  },
+  Wallet: {
+    backgroundColor: "#202020",
+    Component: dynamic(() => import("components/apps/Wallet")),
+    defaultSize: { height: 620, width: 900 },
+    icon: "/System/LifeOS/wallet.svg",
+    singleton: true,
+    title: "Wallet",
   },
   Webamp: {
     allowResizing: false,

@@ -1,4 +1,10 @@
-import { expect, type Locator, type Request, test } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  test,
+} from "@playwright/test";
 
 const expectNoManagement = async (scope: Locator): Promise<void> => {
   await expect(
@@ -27,12 +33,12 @@ test("plain visits show the desktop; portfolio remains opt-in", async ({
   await page.goto("/");
   const shortcut = page.getByRole("button", { exact: true, name: "Portfolio" });
   await expect(shortcut).toBeVisible();
-  await expect(page).toHaveTitle("Yincan Huang");
+  await expect(page).toHaveTitle("LifeOS");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await shortcut.dblclick();
   await expect(page.getByRole("dialog", { name: "Portfolio" })).toBeVisible();
   await expect(
-    page.getByRole("heading", { exact: true, name: "Yincan Huang" })
+    page.getByRole("heading", { exact: true, name: "Selected work" })
   ).toBeVisible();
   await page.goto("/");
   await expect(shortcut).toBeVisible();
@@ -46,8 +52,256 @@ test("portfolio project links load public content", async ({ page }) => {
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "View source" })).toHaveAttribute(
     "href",
-    /github\.com/
+    "https://github.com/AI-PM-Wiki/AIPM"
   );
+  await expect(
+    page.getByRole("link", { name: "Open project" })
+  ).toHaveAttribute("href", "https://aipm.ac/");
+});
+
+// 核验真实 iframe 的导航请求，并在发往第三方前中止。拒绝嵌入也不应另开宿主标签页。
+const expectBrowserWindow = async (
+  page: Page,
+  url: string,
+  activate: () => Promise<void>,
+  desktop = page.url()
+): Promise<void> => {
+  const target = new URL(url);
+  target.hash = "";
+  const pattern = `${target.origin}/**`;
+  await page
+    .context()
+    .route(pattern, (route) => route.abort("blockedbyclient"));
+  try {
+    const navigation = page.waitForRequest(
+      (request) =>
+        request.isNavigationRequest() &&
+        request.frame().parentFrame() === page.mainFrame() &&
+        request.url().split("#")[0] === target.href
+    );
+    await Promise.all([navigation, activate()]);
+    const address = page.getByLabel("Address and search bar", { exact: true });
+    const browser = page.getByRole("dialog").filter({ has: address });
+    await expect(address).toHaveValue(url);
+    await expect(browser.locator("iframe")).toBeVisible();
+    await expect(page).toHaveURL(desktop);
+    expect(page.context().pages()).toHaveLength(1);
+    await browser.getByRole("button", { exact: true, name: "Close" }).click();
+    await expect(browser).toHaveCount(0);
+  } finally {
+    await page.context().unroute(pattern);
+  }
+};
+
+test("project destinations open in LifeOS Browser without leaving the project", async ({
+  page,
+}) => {
+  await page.goto("/?app=Portfolio");
+  await page
+    .locator('a[href$="project=aipm"]')
+    .click({ modifiers: ["ControlOrMeta"] });
+  const project = page.getByRole("link", { name: "Open project" });
+  const source = page.getByRole("link", { name: "View source" });
+  await expect(project).toBeVisible();
+  await expectBrowserWindow(page, "https://aipm.ac/", () =>
+    project.press("Enter")
+  );
+  await expectBrowserWindow(page, "https://github.com/AI-PM-Wiki/AIPM", () =>
+    source.click()
+  );
+  await project.click({ button: "right" });
+  await expect(
+    page.getByRole("menuitem", { name: "Copy link address" })
+  ).toBeVisible();
+  await expectBrowserWindow(page, "https://aipm.ac/", () =>
+    page.getByRole("menuitem", { name: "Open in LifeOS Browser" }).click()
+  );
+  await expect(page.getByRole("heading", { name: "AIPM" })).toBeVisible();
+});
+
+test.describe("Chinese project links", () => {
+  test.use({ locale: "zh-CN", viewport: { height: 844, width: 390 } });
+
+  test("copies a project URL from the desktop menu without navigating", async ({
+    context,
+    page,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/?app=Portfolio&project=aipm");
+    const source = page.getByRole("link", { name: "查看源码" });
+    await source.click({ button: "right" });
+    await expect(
+      page.getByRole("menuitem", { name: "在 LifeOS 浏览器中打开" })
+    ).toBeVisible();
+    await page.getByRole("menuitem", { name: "复制链接地址" }).click();
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe("https://github.com/AI-PM-Wiki/AIPM");
+    await expect(source).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(1);
+    expect(context.pages()).toHaveLength(1);
+  });
+});
+
+test("public document links use the same desktop browser", async ({ page }) => {
+  await page.goto("/?app=Marked&url=%2FCREDITS.md");
+  const link = page.getByRole("link", { exact: true, name: "Next.js" });
+  await expect(link).toBeVisible();
+  await expectBrowserWindow(page, "https://github.com/vercel/next.js", () =>
+    link.click()
+  );
+  await expectBrowserWindow(page, "https://github.com/vercel/next.js", () =>
+    link.click({ button: "middle" })
+  );
+  await expect(link).toBeVisible();
+});
+
+test("a web deep link without an explicit app uses Browser", async ({
+  page,
+}) => {
+  const url = "https://www.youtube.com/watch?v=abcd1234xyz";
+  const entry = `/?url=${encodeURIComponent(url)}`;
+  await expectBrowserWindow(
+    page,
+    url,
+    async () => {
+      await page.goto(entry);
+    },
+    entry
+  );
+});
+
+test("web app details and card preserve encoded URLs in a LifeOS window", async ({
+  page,
+}) => {
+  const destination = "https://example.com/test%2Fitem?q=a%26b%3D1#section";
+  await page.goto("/?app=AppStore");
+  await page.getByRole("button", { name: "Add web app" }).click();
+  await page.locator('input[name="name"]').fill("Browser test fixture");
+  await page.locator('input[name="url"]').fill(destination);
+  await page.getByRole("button", { name: "Add to this browser" }).click();
+  const detail = page.locator(".hyc-store-detail");
+  await expect(detail).toContainText("LifeOS Browser");
+  await expectBrowserWindow(page, destination, () =>
+    detail
+      .getByRole("link", { name: "Open" })
+      .click({ modifiers: ["ControlOrMeta"] })
+  );
+  await page.getByRole("button", { name: "Back to apps" }).click();
+  const card = page.locator('.hyc-store-card[data-app^="web-"]');
+  await expectBrowserWindow(page, destination, () =>
+    card
+      .getByRole("link", { name: "Open: Browser test fixture" })
+      .click({ button: "middle" })
+  );
+  await card
+    .getByRole("button", { name: "Details: Browser test fixture" })
+    .click();
+  await detail.getByRole("button", { name: "Disable" }).click();
+  await expect(detail.getByRole("link")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to apps" }).click();
+  await expect(card.locator(".hyc-store-launch")).toBeDisabled();
+});
+
+test("retired profile links open the project list without contact links or identity requests", async ({
+  page,
+}) => {
+  const paths: string[] = [];
+  page.on("request", (request) => paths.push(new URL(request.url()).pathname));
+  await page.goto("/?app=Portfolio&view=about");
+  const app = page.getByRole("dialog", { exact: true, name: "Portfolio" });
+  await expect(app.locator(".hyc-project-card")).toHaveCount(16);
+  await expect(app.getByRole("button", { name: /about|contact/i })).toHaveCount(
+    0
+  );
+  await expect(
+    app.locator('a[href^="mailto:"], .hyc-about-avatar')
+  ).toHaveCount(0);
+  const video = app.getByRole("link", { name: /VideoNote-MCP/ });
+  await video.press("Enter");
+  await expect(
+    app.getByRole("heading", { name: "VideoNote-MCP" })
+  ).toBeVisible();
+  await expect(app.getByRole("link")).toHaveCount(0);
+  await expect(page).toHaveURL(/project=videonote/);
+  await page.goBack();
+  await expect(video).toBeVisible();
+  await page.goForward();
+  await expect(
+    app.getByRole("heading", { name: "VideoNote-MCP" })
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    app.getByRole("heading", { name: "VideoNote-MCP" })
+  ).toBeVisible();
+  expect(paths).not.toContain("/content/profile.json");
+  expect(paths).not.toContain("/api/profile");
+});
+
+test("a project load failure can be retried and missing projects return to the list", async ({
+  page,
+}) => {
+  await page.route("**/content/projects.json", (route) => route.abort(), {
+    times: 1,
+  });
+  await page.goto("/?app=Portfolio&project=not-published");
+  const app = page.getByRole("dialog", { exact: true, name: "Portfolio" });
+  await expect(app.getByRole("alert")).toContainText("Could not load projects");
+  await app.getByRole("button", { name: "Try again" }).click();
+  await expect(
+    app.getByRole("heading", { name: "This project is not available" })
+  ).toBeVisible();
+  await app.getByRole("button", { name: "Back to projects" }).click();
+  await expect(app.locator(".hyc-project-card")).toHaveCount(16);
+});
+
+test("narrow Chinese gallery fits its window and keeps search and category state across details", async ({
+  page,
+}) => {
+  await page.setViewportSize({ height: 844, width: 390 });
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "hyc.preferences.v1",
+      JSON.stringify({ language: "zh" })
+    )
+  );
+  await page.goto("/?app=Portfolio");
+  const app = page.getByRole("dialog", { exact: true, name: "作品集" });
+  const main = app.locator(".portfolio-main");
+  await expect(main.locator(".hyc-project-card h3")).toHaveText([
+    "AIPM",
+    "VideoNote-MCP",
+    "Agentero",
+  ]);
+  await expect(main.locator(".portfolio-symbol svg")).toHaveCount(3);
+  await expect(main.locator(".portfolio-art")).toHaveCount(0);
+  await expect(app.getByRole("button", { name: /关于|联系/ })).toHaveCount(0);
+  const fits = async (): Promise<boolean> =>
+    main.evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
+  expect(await fits()).toBe(true);
+  await app.getByRole("button", { name: /^工具/ }).click();
+  const search = app.getByRole("textbox", { name: "搜索作品或技术" });
+  await search.fill("MCP");
+  await expect(app.locator(".hyc-project-card")).toHaveCount(1);
+  await app.getByRole("link", { name: /VideoNote-MCP/ }).click();
+  await expect(
+    app.getByRole("heading", { name: "VideoNote-MCP" })
+  ).toBeVisible();
+  expect(await fits()).toBe(true);
+  await app.getByRole("button", { name: "返回作品" }).click();
+  await expect(search).toHaveValue("MCP");
+  await expect(app.getByRole("button", { name: "工具" })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await search.press("Escape");
+  await expect(app.locator(".hyc-project-card")).toHaveCount(5);
+  expect(await fits()).toBe(true);
+  await app.getByRole("button", { name: "模型实验室" }).click();
+  await app.getByRole("button", { name: "试用预览" }).click();
+  await expect(app.getByText(/尚未接入模型/)).toBeVisible();
+  await expect(app.locator("#portfolio-sample")).toBeVisible();
+  expect(await fits()).toBe(true);
 });
 
 test("portfolio categories toggle independently of search", async ({
@@ -130,7 +384,7 @@ test("store defaults to all and toggles its three categories", async ({
   await page.goto("/?app=AppStore");
   const cards = page.locator(".hyc-store-card");
   const categories = page.locator(".hyc-segments button");
-  await expect(cards).toHaveCount(31);
+  await expect(cards).toHaveCount(34);
   await expect(categories).toHaveText([
     "System software",
     "Application software",
@@ -142,7 +396,7 @@ test("store defaults to all and toggles its three categories", async ({
   await categories.nth(0).click();
   await expect(cards).toHaveCount(28);
   await categories.nth(1).click();
-  await expect(cards).toHaveCount(3);
+  await expect(cards).toHaveCount(6);
   await expect(
     page.locator('.hyc-store-card[data-app="AppStore"]')
   ).toBeVisible();
@@ -150,7 +404,7 @@ test("store defaults to all and toggles its three categories", async ({
     page.locator('.hyc-store-card[data-app="Dashboard"]')
   ).toBeVisible();
   await categories.nth(1).click();
-  await expect(cards).toHaveCount(31);
+  await expect(cards).toHaveCount(34);
   await page.getByRole("textbox", { name: "Search apps" }).fill("Paint");
   await expect(cards).toHaveCount(1);
   await categories.nth(1).click();
@@ -217,7 +471,7 @@ test("Start keeps settings and Power without folder shortcuts", async ({
   await sidebar.getByRole("button", { name: "System settings" }).click();
   await expect(page.locator('select[name="os-language"]')).toBeVisible();
   await page.locator('select[name="os-language"]').selectOption("zh");
-  await expect(page).toHaveTitle("系统设置 - Yincan Huang");
+  await expect(page).toHaveTitle("系统设置 - LifeOS");
 });
 
 test("native Paint and file browser still load", async ({ page }) => {
@@ -230,7 +484,7 @@ test("native Paint and file browser still load", async ({ page }) => {
   await expect(page.getByRole("dialog", { name: "My PC" })).toBeVisible();
 });
 
-test("site metadata uses the owner identity and old assets stay absent", async ({
+test("site metadata uses the LifeOS identity and old assets stay absent", async ({
   page,
   request,
 }) => {
@@ -245,8 +499,13 @@ test("site metadata uses the owner identity and old assets stay absent", async (
   );
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
     "content",
-    "https://hyc.ac/System/LifeOS/avatar.png"
+    "https://hyc.ac/System/LifeOS/lifeos.png"
   );
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
+    "content",
+    "LifeOS"
+  );
+  expect((await request.get("/System/LifeOS/avatar.png")).status()).toBe(404);
   expect((await request.get("/favicon.ico")).status()).toBe(404);
   expect((await request.get("/screenshot.png")).status()).toBe(404);
   expect((await request.get("/rss.xml")).status()).toBe(404);
@@ -304,14 +563,14 @@ test("retired browser identity keeps the same portfolio and cannot reveal manage
       new URL(request.url()).pathname
     )
   );
-  expect(contentReads.length).toBeGreaterThanOrEqual(4);
+  expect(contentReads).toHaveLength(2);
   expect(
     [
       ...new Set(
         contentReads.map((request) => new URL(request.url()).pathname)
       ),
     ].sort()
-  ).toEqual(["/content/profile.json", "/content/projects.json"]);
+  ).toEqual(["/content/projects.json"]);
   const headers = await Promise.all(
     contentReads.map((request) => request.allHeaders())
   );
@@ -326,7 +585,7 @@ test("retired browser identity keeps the same portfolio and cannot reveal manage
 test("retired endpoints reject old credentials and never change public content", async ({
   request,
 }) => {
-  const paths = ["/content/projects.json", "/content/profile.json"];
+  const paths = ["/content/projects.json"];
   const readSnapshot = async (
     path: string,
     headers: Record<string, string> = {}
@@ -347,12 +606,14 @@ test("retired endpoints reject old credentials and never change public content",
   );
   expect(claimed).toEqual(before);
   expect(JSON.stringify(claimed)).not.toMatch(
-    /privateNote|updatedAt|"draft"|"version"|"published"/
+    /privateNote|updatedAt|"draft"|"version"|"published"|"profile"|"email"|"education"|"bio"|mailto:/i
   );
   const attempts = await Promise.all(
     ["GET", "HEAD", "POST", "PATCH", "DELETE"].flatMap((method) =>
       [
         "/api/session",
+        "/api/profile",
+        "/content/profile.json",
         "/api/admin",
         "/api/admin/projects",
         "/api/admin/projects/aipm",

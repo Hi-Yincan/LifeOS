@@ -18,6 +18,7 @@ import {
 } from "contexts/process/types";
 import { startCloseEffect } from "utils/closeEffect";
 import { TRANSITIONS_IN_MILLISECONDS } from "utils/constants";
+import { parseWebLink } from "utils/webLink";
 
 type ProcessContextState = {
   processes: Processes;
@@ -78,15 +79,17 @@ const useProcessContextState = (
     initialIcon?: string
   ): void => {
     if (id === "ExternalURL") {
-      const { url: externalUrl = "" } = processArguments || {};
+      const { initialTitle, url = "" } = processArguments || {};
+      const target = parseWebLink(url);
+      if (!target) return;
 
-      if (externalUrl.startsWith("http:") || externalUrl.startsWith("https:")) {
-        window.open(
-          decodeURIComponent(externalUrl),
-          "_blank",
-          "noopener,noreferrer"
-        );
-      }
+      // 直接传递规范化地址，避免重复解码改变路径、参数和锚点。
+      setProcesses(
+        openProcess("Browser", {
+          initialTitle: initialTitle || target.hostname,
+          url: target.href,
+        })
+      );
     } else {
       setProcesses(openProcess(id, processArguments || {}, initialIcon));
     }

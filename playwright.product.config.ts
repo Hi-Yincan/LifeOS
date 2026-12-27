@@ -19,6 +19,7 @@ export default defineConfig({
     "dashboard.spec.ts",
     "desktop-drag.spec.ts",
     "product.spec.ts",
+    "lifeos-ui.spec.ts",
     "public.spec.ts",
     "messenger-*.spec.ts",
   ],
@@ -34,5 +35,6 @@ export default defineConfig({
     reuseExistingServer: false,
     url: `${baseURL}/release.json`,
   },
-  workers: process.env.CI ? 3 : 1,
+  // 无硬件加速时，并行渲染多份海面和星空会挤占启动测试的时间预算。
+  workers: 1,
 });

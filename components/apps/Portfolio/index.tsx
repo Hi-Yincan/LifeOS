@@ -3,505 +3,308 @@ import { useEffect, useState } from "react";
 import { Back } from "components/apps/FileExplorer/NavigationIcons";
 import StyledAddressBar from "components/apps/FileExplorer/StyledAddressBar";
 import StyledNavigation from "components/apps/FileExplorer/StyledNavigation";
+import ModelLab from "components/apps/Portfolio/ModelLab";
+import {
+  categories,
+  kinds,
+  ProjectCard,
+  ProjectDetail,
+  projectText,
+} from "components/apps/Portfolio/Projects";
+import Shell from "components/apps/Portfolio/StyledPortfolio";
 import { type ComponentProcessProps } from "components/system/Apps/RenderComponent";
 import StyledStatusBar from "components/system/Files/FileManager/StyledStatusBar";
-import {
-  type Locale,
-  type Profile,
-  type Project,
-  type ProjectText,
-  useLifeOS,
-} from "components/system/LifeOS/context";
+import { type Project, useLifeOS } from "components/system/LifeOS/context";
 import Icon from "components/system/LifeOS/Icon";
-import Surface from "components/system/LifeOS/Surface";
 import { useProcessesActions } from "contexts/process";
 import Button from "styles/common/Button";
-import Avatar from "styles/common/Icon";
+import NativeIcon from "styles/common/Icon";
 
-/* eslint-disable perfectionist/sort-objects -- 分类按产品、工具、贡献、其他的界面顺序显示。 */
-const projectCategories = {
-  project: "products",
-  tool: "tools",
-  contribution: "contributed",
-  other: "other",
-} as const;
-/* eslint-enable perfectionist/sort-objects */
+type Content =
+  { items: Project[]; status: "ready" } | { status: "error" | "loading" };
 
-const coverSymbols: Record<string, string> = {
-  agentero: "spark",
-  aipm: "book",
-  multica: "code",
-  videonote: "play",
-};
-const projectText = (item: Project, locale: Locale): ProjectText =>
-  item.translations[locale] || item.translations.en || item.translations.zh;
-
-const Cover = ({
-  item,
-  large = false,
-}: {
-  item: Project;
-  large?: boolean;
-}): React.ReactNode => {
-  if (item.imageUrl) {
-    return (
-      <div
-        className={`hyc-project-cover hyc-uploaded ${large ? "hyc-cover-large" : ""}`}
-      >
-        <img alt={item.translations.en.title} src={item.imageUrl} />
-      </div>
-    );
-  }
-  return (
-    <div
-      aria-hidden="true"
-      className={`hyc-project-cover ${large ? "hyc-cover-large" : ""}`}
-    >
-      <Icon name={coverSymbols[item.id] || "code"} size={large ? 42 : 32} />
-      <span>{item.translations.en.title}</span>
-    </div>
-  );
+const loadProjects = async (signal: AbortSignal): Promise<Project[]> => {
+  const response = await fetch("/content/projects.json", {
+    credentials: "omit",
+    signal,
+  });
+  if (!response.ok) throw new Error("Failed to load projects");
+  const items = (await response.json()) as Project[];
+  if (!Array.isArray(items)) throw new TypeError("Invalid project list");
+  return items;
 };
 
-const Card = ({
-  go,
-  item,
-  locale,
-  t,
-}: {
-  go: (route: string) => void;
-  item: Project;
-  locale: Locale;
-  t: ReturnType<typeof useLifeOS>["t"];
-}): React.ReactNode => {
-  const text = projectText(item, locale);
-  return (
-    <a
-      className="hyc-project-card"
-      href={`/?app=Portfolio&project=${item.id}`}
-      onClick={(event) => {
-        event.preventDefault();
-        go(`project/${item.id}`);
-      }}
-    >
-      <Cover item={item} />
-      <div className="hyc-card-body">
-        <div className="hyc-card-kicker">
-          <span>{t(projectCategories[item.kind])}</span>
-        </div>
-        <h3>
-          {text.title}
-          <Icon name="arrow" size={19} />
-        </h3>
-        <p>{text.summary}</p>
-        <div className="hyc-tags">
-          {item.technology.slice(0, 3).map((tag) => (
-            <span key={tag}>{tag}</span>
-          ))}
-        </div>
-      </div>
-    </a>
-  );
+const useProjects = (): [Content, () => void] => {
+  const [content, setContent] = useState<Content>({ status: "loading" });
+  useEffect(() => {
+    const controller = new AbortController();
+    if (content.status === "loading") {
+      const { signal } = controller;
+      loadProjects(signal)
+        .then((items) => {
+          if (!signal.aborted) setContent({ items, status: "ready" });
+        })
+        .catch(() => {
+          if (!signal.aborted) setContent({ status: "error" });
+        });
+    }
+    return () => controller.abort();
+  }, [content.status]);
+  return [content, () => setContent({ status: "loading" })];
 };
 
 const Portfolio = ({ id }: ComponentProcessProps): React.ReactNode => {
-  const { errorText, locale, navigate, request, route, t } = useLifeOS();
-  const { title: setTitle } = useProcessesActions();
-  const [errorMessage, setErrorMessage] = useState("");
-  const [items, setItems] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [profile, setProfile] = useState<Profile>();
-  const [filter, setFilter] = useState<"" | Project["kind"]>("");
-  const [revision, setRevision] = useState(0);
+  const { locale, navigate, route, t } = useLifeOS();
+  const { title } = useProcessesActions();
+  const [content, retry] = useProjects();
+  const [filter, setFilter] = useState<Project["kind"]>();
   const [search, setSearch] = useState("");
-  const selected = route.startsWith("project/")
-    ? items.find((item) => item.id === route.slice(8))
-    : undefined;
-  useEffect(() => {
-    setTitle(id, t("portfolio"));
-  }, [id, setTitle, t]);
-  useEffect(() => {
-    let valid = true;
-    // eslint-disable-next-line react/set-state-in-effect -- 用户重试时重置读取状态。
-    setErrorMessage("");
-    setLoading(true);
-    Promise.all([request("projects"), request("profile")])
-      .then(([projects, person]) => {
-        if (valid) {
-          setItems(projects);
-          setProfile(person);
-        }
-      })
-      .catch((error) => {
-        if (valid) setErrorMessage(errorText(error));
-      })
-      .finally(() => {
-        if (valid) setLoading(false);
-      });
-    return () => {
-      valid = false;
-    };
-    // eslint-disable-next-line react/exhaustive-effect-dependencies -- revision 只用于用户触发重新读取。
-  }, [revision, request, errorText]);
-  const go = navigate;
-  const active = route.startsWith("project/") ? "projects" : route;
-  const featured = items.filter((item) => item.featured === true);
-  const visible = items.filter(
-    (item) =>
-      (!filter || item.kind === filter) &&
-      [
-        projectText(item, locale).title,
-        projectText(item, locale).summary,
-        ...item.technology,
-      ]
+  const items = content.status === "ready" ? content.items : [];
+  const query = search.trim().toLowerCase();
+  const projectId = route.startsWith("project/") ? route.slice(8) : "";
+  const selected = items.find((item) => item.id === projectId);
+  const studio = route === "overview" && !query && !filter;
+  const lab = route === "lab";
+  const zh = locale === "zh";
+  const labTitle = zh ? "模型实验室" : "Model lab";
+  const visible = items.filter((item) => {
+    if (studio) return item.featured;
+    if (filter && filter !== item.kind) return false;
+    const text = projectText(item, locale);
+    return (
+      !query ||
+      [text.title, text.summary, ...item.technology]
         .join(" ")
         .toLowerCase()
-        .includes(search.toLowerCase())
-  );
+        .includes(query)
+    );
+  });
+  const clear = (): void => {
+    setFilter(undefined);
+    setSearch("");
+  };
+  const openStudio = (): void => {
+    clear();
+    navigate("overview");
+  };
+  const tabs = [
+    { active: studio, icon: "home", label: t("overview"), open: openStudio },
+    {
+      active: !studio && !lab,
+      icon: "grid",
+      label: t("projects"),
+      open: () => navigate("projects"),
+    },
+    {
+      active: lab,
+      icon: "spark",
+      label: labTitle,
+      open: () => navigate("lab"),
+    },
+  ];
+  const path = selected
+    ? projectText(selected, locale).title
+    : lab
+      ? labTitle
+      : studio
+        ? t("overview")
+        : t("projects");
+  const status = (): string => {
+    if (lab) return zh ? "仅预览" : "Preview only";
+    if (content.status !== "ready") return t(content.status);
+    const total = zh
+      ? `${items.length} 项作品`
+      : `${items.length} ${items.length === 1 ? "project" : "projects"}`;
+    if (projectId || (!query && !filter)) return total;
+    return zh
+      ? `匹配 ${visible.length} 项，共 ${total}`
+      : `${visible.length} of ${total}`;
+  };
+
+  useEffect(() => {
+    title(id, t("portfolio"));
+  }, [id, title, t]);
+
   return (
-    <Surface aria-label={t("portfolio")} className="hyc-portfolio hyc-surface">
-      <StyledNavigation as="header" className="hyc-toolbar">
+    <Shell
+      aria-label={t("portfolio")}
+      className="hyc-app hyc-portfolio"
+      data-process={id}
+    >
+      <StyledNavigation className="hyc-toolbar">
         <Button
-          aria-label={t("back")}
-          disabled={route === "overview"}
-          onClick={() =>
-            go(route.startsWith("project/") ? "projects" : "overview")
+          aria-label={
+            projectId ? t("back") : zh ? "返回工作台" : "Back to studio"
           }
+          disabled={studio}
+          onClick={projectId ? () => navigate("projects") : openStudio}
         >
           <Back />
         </Button>
         <StyledAddressBar className="hyc-address">
-          <Icon name="grid" size={16} />
+          <NativeIcon alt="" imgSize={16} src={site.appIcon} $eager />
           <span>
             {t("portfolio")}
             <span className="hyc-path-separator">›</span>
-            {selected
-              ? projectText(selected, locale).title
-              : t(
-                  active === "about"
-                    ? "about"
-                    : active === "projects"
-                      ? "projects"
-                      : "overview"
-                )}
+            {path}
           </span>
         </StyledAddressBar>
       </StyledNavigation>
-      <aside className="hyc-sidebar">
-        <nav aria-label={t("portfolio")}>
-          {(
-            [
-              ["overview", "grid"],
-              ["projects", "code"],
-              ["about", "user"],
-            ] as const
-          ).map(([view, icon]) => (
+      <div className="portfolio-controls">
+        <nav aria-label={t("portfolio")} className="portfolio-tabs">
+          {tabs.map(({ active, icon, label, open }) => (
             <button
-              key={view}
-              aria-current={active === view ? "page" : undefined}
-              onClick={() => go(view)}
+              key={icon}
+              aria-current={active ? "page" : undefined}
+              onClick={open}
               type="button"
             >
-              <Icon name={icon} />
-              <span>{t(view)}</span>
-              {view === "projects" && <small>{items.length}</small>}
+              <Icon name={icon} size={16} />
+              {label}
             </button>
           ))}
         </nav>
-      </aside>
-      <div className="hyc-workspace">
-        <main key={route} className="hyc-main">
-          {errorMessage ? (
-            <div className="hyc-empty" role="alert">
-              <Icon name="globe" size={38} />
-              <h2>{t("offline")}</h2>
-              <p>{errorMessage}</p>
-              <button onClick={() => setRevision((x) => x + 1)} type="button">
-                {t("retry")}
+        {!lab && !projectId && (
+          <div className="portfolio-search">
+            <Icon name="search" size={16} />
+            <input
+              aria-label={t("search")}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && search) {
+                  event.stopPropagation();
+                  setSearch("");
+                }
+              }}
+              placeholder={t("search")}
+              value={search}
+            />
+            {search && (
+              <button
+                aria-label={zh ? "清除搜索" : "Clear search"}
+                onClick={() => setSearch("")}
+                type="button"
+              >
+                <Icon name="close" size={14} />
               </button>
-            </div>
-          ) : loading && items.length === 0 ? (
-            <div className="hyc-skeleton" role="status">
-              <div />
-              <div />
-              <div />
-              <span>{t("loading")}</span>
-            </div>
-          ) : route.startsWith("project/") ? (
-            selected ? (
-              <article className="hyc-detail">
-                <div className="hyc-heading-line">
-                  <button
-                    className="hyc-text-button"
-                    onClick={() => go("projects")}
-                    type="button"
-                  >
-                    <Icon name="back" size={16} />
-                    {t("back")}
-                  </button>
-                </div>
-                <Cover item={selected} large />
-                <div className="hyc-detail-heading">
-                  <div>
-                    <span className="hyc-eyebrow">
-                      {t(projectCategories[selected.kind])}
-                    </span>
-                    <h1>{projectText(selected, locale).title}</h1>
-                    <p className="hyc-detail-summary">
-                      {projectText(selected, locale).summary}
-                    </p>
-                  </div>
-                </div>
-                <div className="hyc-actions">
-                  {selected.repository && (
-                    <a
-                      className="hyc-primary"
-                      href={selected.repository}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      <Icon name="code" size={18} />
-                      {t("source")}
-                    </a>
-                  )}
-                  {selected.website && (
-                    <a
-                      href={selected.website}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      <Icon name="link" size={17} />
-                      {t("visit")}
-                    </a>
-                  )}
-                </div>
-                <div className="hyc-detail-columns">
-                  <div>
-                    {(["background", "contribution", "detail"] as const).map(
-                      (field) =>
-                        projectText(selected, locale)[field] && (
-                          <section key={field}>
-                            <h2>{t(field)}</h2>
-                            <p>{projectText(selected, locale)[field]}</p>
-                          </section>
-                        )
-                    )}
-                    {selected.video && (
-                      <section>
-                        <h2>{t("media")}</h2>
-                        <a
-                          href={selected.video}
-                          rel="noopener noreferrer"
-                          target="_blank"
-                        >
-                          <Icon name="play" size={18} />
-                          {t("video")}
-                        </a>
-                      </section>
-                    )}
-                  </div>
-                  <aside>
-                    <h2>{t("stack")}</h2>
-                    <div className="hyc-tags">
-                      {selected.technology.map((tag) => (
-                        <span key={tag}>{tag}</span>
-                      ))}
-                    </div>
-                    <p className="hyc-source-note">
-                      Open source
-                      <br />
-                      GitHub
-                    </p>
-                  </aside>
-                </div>
-              </article>
-            ) : (
-              <div className="hyc-empty">
-                <Icon name="code" size={40} />
-                <h2>{t("missing")}</h2>
-                <p>{t("missingHint")}</p>
-                <button onClick={() => go("projects")} type="button">
-                  {t("back")}
+            )}
+          </div>
+        )}
+      </div>
+      <main
+        key={route}
+        aria-busy={!lab && content.status === "loading"}
+        className="hyc-main portfolio-main"
+      >
+        {lab ? (
+          <ModelLab />
+        ) : content.status === "loading" ? (
+          <div className="hyc-empty">{t("loading")}</div>
+        ) : content.status === "error" ? (
+          <div className="hyc-empty" role="alert">
+            <Icon name="globe" size={28} />
+            <h2>{t("error")}</h2>
+            <button onClick={retry} type="button">
+              {t("retry")}
+            </button>
+          </div>
+        ) : selected ? (
+          <ProjectDetail item={selected} />
+        ) : projectId ? (
+          <div className="hyc-empty">
+            <Icon name="search" size={28} />
+            <h2>{t("missing")}</h2>
+            <p>{t("missingHint")}</p>
+            <button onClick={() => navigate("projects")} type="button">
+              {t("browse")}
+            </button>
+          </div>
+        ) : (
+          <section className="portfolio-collection">
+            <div className="hyc-collection">
+              <h2>
+                {studio ? t("collection") : t("projects")}
+                <span aria-hidden="true" className="hyc-count">
+                  {String(visible.length).padStart(2, "0")}
+                </span>
+              </h2>
+              {studio ? (
+                <button
+                  className="portfolio-browse"
+                  onClick={() => navigate("projects")}
+                  type="button"
+                >
+                  {t("browse")} <Icon name="arrow" size={16} />
                 </button>
-              </div>
-            )
-          ) : active === "about" ? (
-            <article className="hyc-about">
-              <Avatar
-                alt={site.name}
-                className="hyc-about-avatar"
-                imgSize={48}
-                src={site.appIcon}
-              />
-              <h1>{profile?.name}</h1>
-              <p className="hyc-about-lead">{profile?.bio[locale]}</p>
-              <div className="hyc-about-grid">
-                <section>
-                  <Icon name="book" />
-                  <h2>{t("education")}</h2>
-                  <p>{profile?.education[locale]}</p>
-                </section>
-                <section>
-                  <Icon name="spark" />
-                  <h2>AI Efficiency</h2>
-                  <p>{t("aboutHint")}</p>
-                </section>
-              </div>
-              <section className="hyc-about-stack">
-                <h2>{t("stack")}</h2>
-                <p className="hyc-muted">{t("skillHint")}</p>
-                <div className="hyc-tags">
-                  {[...new Set(items.flatMap((item) => item.technology))].map(
-                    (tag) => (
-                      <span key={tag}>{tag}</span>
-                    )
-                  )}
-                </div>
-              </section>
-              <section className="hyc-contact">
-                <div>
-                  <h2>{t("contact")}</h2>
-                  <p>{profile?.email}</p>
-                </div>
-                <div className="hyc-actions">
-                  <a className="hyc-primary" href={`mailto:${profile?.email}`}>
-                    <Icon name="mail" size={17} />
-                    {t("email")}
-                  </a>
-                  <a
-                    href={profile?.github}
-                    rel="noopener noreferrer"
-                    target="_blank"
-                  >
-                    <Icon name="code" size={17} />
-                    GitHub
-                  </a>
-                </div>
-              </section>
-            </article>
-          ) : (
-            <>
-              {active === "overview" && (
-                <section className="hyc-hero">
-                  <Avatar imgSize={48} src={site.appIcon} />
-                  <div>
-                    <h1>{profile?.name}</h1>
-                    <p>{profile?.bio[locale]}</p>
-                    <div className="hyc-actions">
-                      <button onClick={() => go("projects")} type="button">
-                        {t("browse")}
-                      </button>
-                      <a
-                        href={profile?.github}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        <Icon name="code" size={16} />
-                        GitHub
-                      </a>
-                    </div>
-                  </div>
-                </section>
-              )}
-              <section className="hyc-collection">
-                <div className="hyc-heading-line">
-                  <div>
-                    <h2>
-                      {active === "overview" ? t("collection") : t("projects")}
-                      <span className="hyc-count">
-                        {(active === "overview"
-                          ? featured.length
-                          : items.length
-                        )
-                          .toString()
-                          .padStart(2, "0")}
-                      </span>
-                    </h2>
-                  </div>
-                  {active === "overview" && (
+              ) : (
+                <div className="hyc-segments">
+                  {kinds.map((kind) => (
                     <button
-                      className="hyc-text-button"
-                      onClick={() => go("projects")}
+                      key={kind}
+                      aria-pressed={filter === kind}
+                      onClick={() =>
+                        setFilter(filter === kind ? undefined : kind)
+                      }
                       type="button"
                     >
-                      {t("viewAll")}
-                      <Icon name="arrow" size={16} />
+                      {t(categories[kind].label)}
                     </button>
-                  )}
-                </div>
-                {active === "projects" && (
-                  <div className="hyc-filterbar">
-                    <div className="hyc-segments">
-                      {Object.entries(projectCategories).map(
-                        ([value, label]) => (
-                          <button
-                            key={value}
-                            aria-pressed={filter === value}
-                            onClick={() =>
-                              setFilter((current) =>
-                                current === value
-                                  ? ""
-                                  : (value as Project["kind"])
-                              )
-                            }
-                            type="button"
-                          >
-                            {t(label)}
-                          </button>
-                        )
-                      )}
-                    </div>
-                    <label className="hyc-search">
-                      <Icon name="search" size={17} />
-                      <input
-                        aria-label={t("search")}
-                        name="project-search"
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder={t("search")}
-                        value={search}
-                      />
-                    </label>
-                  </div>
-                )}
-                <div className="hyc-project-grid">
-                  {(active === "overview" ? featured : visible).map((item) => (
-                    <Card
-                      key={item.id}
-                      go={go}
-                      item={item}
-                      locale={locale}
-                      t={t}
-                    />
                   ))}
                 </div>
-                {active === "projects" && visible.length === 0 && (
-                  <div className="hyc-empty">
-                    <Icon name="search" size={32} />
-                    <h2>{t("empty")}</h2>
-                    <p>{t("emptyHint")}</p>
+              )}
+            </div>
+            {visible.length > 0 ? (
+              <div className="portfolio-list">
+                {visible.map((item) => (
+                  <ProjectCard key={item.id} item={item} />
+                ))}
+              </div>
+            ) : (
+              <div className="hyc-empty" role="status">
+                <Icon name="search" size={28} />
+                <h2>{t("empty")}</h2>
+                <p>{t("emptyHint")}</p>
+                <button
+                  onClick={() => {
+                    clear();
+                    navigate("projects");
+                  }}
+                  type="button"
+                >
+                  {t("all")}
+                </button>
+              </div>
+            )}
+            {studio && (
+              <div className="portfolio-categories">
+                <h3>{zh ? "按类别浏览" : "Browse by category"}</h3>
+                <div>
+                  {kinds.map((kind) => (
                     <button
+                      key={kind}
                       onClick={() => {
-                        setSearch("");
-                        setFilter("");
+                        setFilter(kind);
+                        navigate("projects");
                       }}
                       type="button"
                     >
-                      {t("all")}
+                      <Icon name={categories[kind].icon} size={16} />
+                      {t(categories[kind].label)}
+                      <span>
+                        {items.filter((item) => item.kind === kind).length}
+                      </span>
                     </button>
-                  </div>
-                )}
-              </section>
-            </>
-          )}
-        </main>
-      </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+      </main>
       <StyledStatusBar className="hyc-statusbar">
-        <span>
-          {items.length} {t("projects")}
-        </span>
-        <span>{profile?.name}</span>
+        <span role="status">{status()}</span>
       </StyledStatusBar>
-    </Surface>
+    </Shell>
   );
 };
 

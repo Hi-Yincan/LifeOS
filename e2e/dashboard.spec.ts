@@ -152,6 +152,43 @@ test("Dashboard uses desktop, Start and store entries as a single native window"
   await expectReadOnly(app);
 });
 
+test("overview shows current sample latency, opens its service and launches Journal from a narrow window", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ height: 844, width: 390 });
+  const app = await openDashboard(page);
+  await expect(app).toHaveClass(/hyc-surface/);
+  await expectWorkspaceFits(app);
+  const chart = app.getByRole("img", { name: /Demo drive.*180.*860 ms/ });
+  await expect(chart).toBeVisible();
+  await expect(app.locator("figure strong")).toHaveText("860 ms");
+  await expect(app.getByRole("region", { name: "Now and next" })).toContainText(
+    "Walk and break"
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("dashboard-overview-narrow.png"),
+  });
+  await app
+    .getByRole("button", { name: "View Demo drive latency" })
+    .press("Enter");
+  await expect(
+    app.getByRole("heading", { exact: true, name: "Demo drive" })
+  ).toBeVisible();
+  await expect(page).toHaveURL(/dashboard=services&dashboardItem=demo-drive/);
+  await page.goBack();
+  await expect(chart).toBeVisible();
+  const shortcuts = app.getByRole("navigation", { name: "Quick access" });
+  await expect(shortcuts.getByRole("button")).toHaveText([
+    "Wallet",
+    "Journal",
+    "Status",
+  ]);
+  await shortcuts.getByRole("button", { name: "Journal" }).click();
+  await expect(
+    page.getByRole("dialog", { exact: true, name: "Journal" })
+  ).toBeVisible();
+});
+
 test("overview links, history and missing records preserve independent query fields", async ({
   page,
 }) => {

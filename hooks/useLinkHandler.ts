@@ -1,9 +1,8 @@
-import { relative } from "path";
-import { isCorsUrl } from "components/apps/TinyMCE/functions";
 import { getProcessByFileExtension } from "components/system/Files/FileEntry/functions";
 import { useProcessesActions } from "contexts/process";
 import { useSessionActions } from "contexts/session";
-import { getExtension, haltEvent, isYouTubeUrl } from "utils/functions";
+import { getExtension, haltEvent } from "utils/functions";
+import { parseWebLink } from "utils/webLink";
 
 type LinkHandler = (
   event: Event,
@@ -19,33 +18,29 @@ export const useLinkHandler = (): LinkHandler => {
   return (event, rawUrl, pathName, title) => {
     haltEvent(event);
 
-    const url = rawUrl.replace(/^http:/i, "https:");
+    const target = parseWebLink(rawUrl, window.location.href);
+    if (!target) return;
 
-    if (isYouTubeUrl(url)) open("VideoPlayer", { url });
-    else if (isCorsUrl(url)) open("Browser", { initialTitle: title, url });
-    else if (
-      !pathName ||
-      relative(
-        decodeURI(
-          (url.startsWith("/") ? url : `/${url}`).replace(
-            window.location.origin,
-            ""
-          )
-        ),
-        decodeURI(pathName)
-      ) === ""
-    ) {
-      const defaultProcess = getProcessByFileExtension(getExtension(pathName));
+    // 网页统一进入桌面浏览器。本机文档仍按扩展名交给对应应用。
+    const defaultProcess =
+      target.origin === window.location.origin &&
+      !target.search &&
+      !target.hash &&
+      pathName &&
+      getProcessByFileExtension(getExtension(pathName));
 
-      if (defaultProcess) {
-        const pathUrl = decodeURI(pathName);
-
-        open(defaultProcess, { url: pathUrl });
-
-        if (pathUrl) updateRecentFiles(pathUrl, defaultProcess);
-      }
-    } else {
-      window.open(rawUrl, "_blank", "noopener, noreferrer");
+    if (!defaultProcess) {
+      open("ExternalURL", { initialTitle: title, url: target.href });
+      return;
     }
+    let pathUrl: string;
+    try {
+      pathUrl = decodeURI(pathName);
+    } catch {
+      // 本机文件名允许包含未转义的百分号，按原路径查找。
+      pathUrl = pathName;
+    }
+    open(defaultProcess, { url: pathUrl });
+    updateRecentFiles(pathUrl, defaultProcess);
   };
 };

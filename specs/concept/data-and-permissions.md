@@ -1,6 +1,6 @@
 # 内容读取与信息源管理边界
 
-2026-10-18 · v2。用户已取消 LifeOS 管理员功能。本文替代此前 LifeOS 内单密钥会话、编辑、上传与发布的设计；历史研究只用于追溯。后续方案见 [信息源管理报告](../architecture/source-managed-content.md)。
+2026-12-26 · v3。作品集保留项目展示，移除个人资料、联系方式和暴露站长账号的链接。本次决定替代旧规范中的资料与「关于」要求，并沿用 2026-10-18 取消 LifeOS 管理员功能的决定。后续方案见 [信息源管理报告](../architecture/source-managed-content.md)。
 
 ## 统一展示
 
@@ -14,22 +14,22 @@
 | --- | --- |
 | Project | `id`、`kind`、`featured`、`order`、`technology`、`accent`、`repository`、`website`、`video`、`translations`、`imageUrl`；分类保留 project/tool/contribution/other；稳定 ID 和双语正文继续使用 |
 | ProjectTranslation | `title`、`summary`、`background`、`contribution`、`detail`，按 zh/en 白名单输出；缺少证据的个人贡献不可编造 |
-| Profile | `name`、`email`、`github`，以及双语 `headline`、`bio`、`education`；额外源字段不透传 |
+| 外链 | `repository`、`website`、`video` 只提供允许公开的 HTTPS 地址，无可用链接时返回空字符串。非个人项目站点和组织源码链接保留 |
 | PublishedSnapshot | 当前本地运行文件中的 `published` 对象，或构建时明确 `published=true` 的种子内容；草稿变化不改变它 |
 | Media | 仅允许已发布作品引用的合法媒体被读取；已有未发布文件保留在原目录，不因取消身份区分而公开 |
 
-客户端 Project 类型已移除 `privateNote`、`published` 和编辑 `version`。源文件可以保留历史管理字段，但展示输出仍按白名单生成。所有人看到相同内容不改变既有资料的公开决定。
+客户端 Project 类型已移除 `privateNote`、`published` 和编辑 `version`。源文件可以保留历史字段。静态导出和本地 API 共用[作品字段白名单](../../server/public-project.mjs)，不再读取旧的 `profile` 对象。外链中的已知站长标识、邮箱和 Nostr 公钥会触发链接移除。正文、标识符和技术标签命中这些标识时停止导出或启动，并且不在报错中回显原内容。新增资料仍需要人工核对，尤其是外部网页和媒体内容。
 
 ## 当前读取接口
 
 | 路径 | 当前行为 |
 | --- | --- |
-| `GET /api/profile` | 本地只读公开资料 |
+| `/api/profile`、`/content/profile.json` | 本地只读 API 不提供站长资料。站点不再生成个人资料文件，GET 和 HEAD 返回 404 |
 | `GET /api/projects` | 本地只读已发布作品列表 |
 | `GET /api/projects/:id` | 本地只读已发布详情，未发布与不存在均不可用 |
 | `/media/:id` | 只提供已发布作品引用的受支持媒体，不使用任何管理员 Cookie 放行 |
 | `/api/session`、`/api/admin`、`/api/admin/*` | 本地服务所有方法返回 404，无会话 Cookie，无写入能力 |
-| `/content/profile.json`、`/content/projects.json` | 本地预览、开发服务器和 Pages 统一使用的公开快照 |
+| `/content/projects.json` | 本地预览、开发服务器和 Pages 统一使用的公开作品快照 |
 
 前端只请求公开快照，使用 GET 和 `credentials: "omit"`。表中 API 供独立联调，站点不依赖这些接口。本地只读服务完全忽略旧身份信息，不会生成或读取管理员密钥，不创建或修改运行目录。静态文件服务器没有写 API，测试环境对不支持的方法返回 501，与本地只读服务的明确 404 分别验收。
 
@@ -48,4 +48,4 @@
 
 ## 验证与历史记录
 
-本次验证见 [管理员功能移除验收](../development/validation/lifeos-admin-removal.md)。旧原型、旧单密钥实现报告及当时的验收留在历史记录中，不构成当前功能要求。已有运行数据与密钥文件没有删除或迁移；源码修改也不会自动替换已启动的旧进程或线上发布。
+通过 `yarn test:server` 检查静态快照、退休的资料接口、旧数据中的账号链接及可见字段。历史背景见[管理员功能移除验收](../development/validation/lifeos-admin-removal.md)。旧原型和旧验收报告留在历史记录中。已有运行数据与密钥文件没有删除或迁移。源码修改不会自动替换已启动的旧进程或线上发布。

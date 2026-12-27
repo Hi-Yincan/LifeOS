@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import site from "lifeos.json";
+import { npubEncode } from "nostr-tools/nip19";
 
 test.beforeEach(async ({ page }) => {
   // 测试不向公共中继发布资料或发送私信。
@@ -7,40 +7,45 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/?app=Messenger");
 });
 
-test("site contact opens the supplied identity, appears in search and can be blocked", async ({
+test("a fresh Messenger has no site contacts and accepts an explicit recipient", async ({
   context,
   page,
 }) => {
-  const contact = page.getByRole("button", {
-    exact: true,
-    name: "Yincan Huang",
-  });
-  await expect(contact).toHaveCount(1);
-  await expect(contact.locator("img")).toHaveAttribute("src", site.icon);
-  await contact.click();
+  const chats = page.getByRole("list", { exact: true, name: "Chats" });
+  await expect(chats).toBeVisible();
+  await expect(chats.getByRole("figure")).toHaveCount(0);
+  await page.getByRole("button", { exact: true, name: "New message" }).click();
+  const to = page.getByRole("textbox", { exact: true, name: "To" });
+  await expect(to).toBeVisible();
+  await expect(page.getByRole("list", { name: "Suggestions" })).toHaveCount(0);
+
+  // 只在隔离浏览器中打开合成地址，不发送消息。
+  const address = npubEncode("10".repeat(32));
+  await to.fill(address);
+  await expect(to).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("list", { name: "Messages" })
+      .getByText(`${address.slice(0, 10)}…${address.slice(-4)}`, {
+        exact: true,
+      })
+  ).toBeVisible();
+  await expect(page.locator('button[aria-label="Profile"] img')).toHaveCount(0);
   await page.getByRole("button", { exact: true, name: "Profile" }).click();
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.getByRole("menuitem", { name: "Copy npub address" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    site.messenger.publicKey
+    address
   );
-  await page.getByRole("button", { exact: true, name: "Back" }).click();
-  await page.getByRole("button", { exact: true, name: "New message" }).click();
-  await page
-    .getByRole("textbox", { exact: true, name: "To" })
-    .fill("Yincan Huang");
-  await page
-    .getByRole("list", { name: "Suggestions" })
-    .getByRole("button", { name: "Yincan Huang" })
-    .click();
   await page.getByRole("button", { exact: true, name: "Profile" }).click();
   await page.getByRole("menuitem", { exact: true, name: "Block" }).click();
-  await expect(contact).toHaveCount(0);
+  await expect(chats).toBeVisible();
   await page.reload();
+  await page.getByRole("button", { exact: true, name: "Profile" }).click();
   await expect(
-    page.getByRole("button", { exact: true, name: "Profile" })
+    page.getByRole("menuitem", { exact: true, name: "Unblock All (1)" })
   ).toBeVisible();
-  await expect(contact).toHaveCount(0);
+  await expect(chats.getByRole("figure")).toHaveCount(0);
 });
 
 test("six banner presets preview without publishing and cancellation preserves the profile", async ({
@@ -147,6 +152,6 @@ test("Chinese banner presets fit a narrow window", async ({
   });
   await editor.getByRole("button", { exact: true, name: "取消" }).click();
   await expect(
-    page.getByRole("button", { exact: true, name: "Yincan Huang" })
+    page.getByRole("list", { exact: true, name: "Chats" })
   ).toBeVisible();
 });

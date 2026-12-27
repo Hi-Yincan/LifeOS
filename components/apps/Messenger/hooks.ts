@@ -3,20 +3,12 @@ import { Contacts, Metadata } from "nostr-tools/kinds";
 import { type Event } from "nostr-tools/pure";
 import { type Relay } from "nostr-tools/relay";
 import { useEffect, useRef, useState } from "react";
-import {
-  BASE_NIP05_URL,
-  NOTIFICATION_SOUND,
-} from "components/apps/Messenger/constants";
-import {
-  contactProfile,
-  SITE_CONTACT_PUBLIC_KEY,
-} from "components/apps/Messenger/contacts";
+import { NOTIFICATION_SOUND } from "components/apps/Messenger/constants";
 import {
   createProfileEvent,
   dataToProfile,
   decodePublicKey,
   descCreatedAt,
-  fetchNip05Json,
   findSpamKeys,
   getContactKey,
   getNip05Domain,
@@ -139,18 +131,6 @@ export const useNostrEvents = ({
   }, []);
 };
 
-export const useWellKnownNames = (): Record<string, string> => {
-  const [names, setNames] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    fetchNip05Json(BASE_NIP05_URL).then(({ names: wellKnownNames = {} }) =>
-      setNames(wellKnownNames)
-    );
-  }, []);
-
-  return names;
-};
-
 export const useUpdateProfile = (): ((
   changes: Partial<ProfileData>
 ) => Promise<void>) => {
@@ -183,18 +163,9 @@ export const useUpdateProfile = (): ((
   };
 };
 
-export const useNostrContacts = (
-  publicKey: string,
-  wellKnownNames: Record<string, string>
-): NostrContacts => {
+export const useNostrContacts = (publicKey: string): NostrContacts => {
   const { messages } = useMessageContext();
-  const { blockedKeys, seenEventIds } = useHistoryContext();
-  const globalKeys = [
-    ...new Set([
-      SITE_CONTACT_PUBLIC_KEY,
-      ...Object.values(wellKnownNames).map(decodePublicKey),
-    ]),
-  ].filter((key) => key && key !== publicKey && !blockedKeys.includes(key));
+  const { seenEventIds } = useHistoryContext();
   const lastMessages: Record<string, DirectMessage> = {};
   const repliedKeys = new Set<string>();
   const seenIds = new Set(seenEventIds);
@@ -206,20 +177,14 @@ export const useNostrContacts = (
     if (key !== publicKey && !lastMessages[key]) lastMessages[key] = message;
   });
 
-  const strangerKeys = Object.keys(lastMessages).filter(
-    (key) => !globalKeys.includes(key) && !repliedKeys.has(key)
-  );
+  const contacts = Object.keys(lastMessages);
+  const strangerKeys = contacts.filter((key) => !repliedKeys.has(key));
   const spamKeys = findSpamKeys(
     messages.filter(({ pubkey }) => strangerKeys.includes(pubkey))
   );
 
   return {
-    chatKeys: [
-      ...globalKeys,
-      ...Object.keys(lastMessages).filter(
-        (key) => !globalKeys.includes(key) && repliedKeys.has(key)
-      ),
-    ],
+    chatKeys: contacts.filter((key) => repliedKeys.has(key)),
     lastMessages,
     requestKeys: strangerKeys.filter((key) => !spamKeys.has(key)),
     spamKeys: strangerKeys.filter((key) => spamKeys.has(key)),
@@ -329,7 +294,6 @@ export const useNostrProfile = (
   publicKey: string,
   isVisible = true
 ): NostrProfile => {
-  const { signer } = useNostr();
   const { profiles, setProfiles } = useHistoryContext();
   const profileFilter = {
     enabled: Boolean(publicKey) && isVisible,
@@ -341,7 +305,5 @@ export const useNostrProfile = (
 
   useNostrEvents(profileFilter);
 
-  return publicKey
-    ? contactProfile(publicKey, profiles[publicKey], signer.publicKey)
-    : {};
+  return publicKey ? (profiles[publicKey] ?? dataToProfile(publicKey)) : {};
 };

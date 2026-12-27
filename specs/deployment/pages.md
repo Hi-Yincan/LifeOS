@@ -19,7 +19,7 @@ GitHub Pages 使用 Actions 发布模式，自定义域名继续为 hyc.ac，DNS
 3. 在发布仓库 `Hi-Yincan/Hi-Yincan.github.io` 更新 `deployment.json`，固定 `Hi-Yincan/LifeOS` 的完整提交 SHA。在发布仓库 main 手动运行 **Publish LifeOS**（deploy.yml）。默认只验证，显式选择 `deploy=true` 才部署。
 4. 工作流按仓库、工作流文件、main push 事件、完整 SHA、成功状态和运行尝试匹配站点，按产物 ID 下载并校验 SHA-256。解包后核对版本、静态格式、域名、索引与公开快照。检查未完成或失败、摘要错误、来源不符都会停止。归档缺失、过期或选中 `rebuild=true` 时，检出固定提交，完整重建并验收。没有运行记录的历史版本还需确认属于 main 的历史。
 5. upload-pages-artifact 明确 include-hidden-files: true，保留必要的 .index；仅上传 out，不上传整个仓库。构建检查必需索引、公开快照、无 runtime/API/private 目录、无符号链接和小于 1 GiB。
-6. deploy-pages 使用短期 GitHub OIDC 权限部署同一份已验证产物。`release.json` 记录源码完整 SHA、静态格式（`mode: "static"`）、构建时间和体积。发布工作流追加发布仓库、配置 SHA 和运行编号。复用时还记录源工作流编号、产物 ID 和摘要。
+6. deploy-pages 使用短期 GitHub OIDC 权限部署同一份已验证产物。`release.json` 记录源码完整 SHA、静态格式、内容范围、构建时间和体积。`content: "projects-only"` 表示只允许作品快照，发布时拒绝旧资料文件。发布工作流在内部核对仓库身份，公开记录只追加配置 SHA 和运行编号。复用时还记录源工作流编号、产物 ID 和摘要。
 7. 核验线上 release.json、首页/头像、作品详情、商店、设置、原生 App、.index 和现有项目路径；具体结果写 Issue 评论。
 
 发布产物保留 30 天；源码、Issues 和升级历史在 LifeOS，发布配置在组织 Pages 仓库，详见 [仓库拆分决策](repository-split.md)。
@@ -44,6 +44,8 @@ node scripts/product/publish-pages.mjs "$SOURCE_SHA" --pin --deploy
 ### 缓存与验证
 
 工作流按系统、架构、Node、Yarn、依赖清单、锁文件和本地依赖包精确匹配项目依赖，命中后仍执行冻结锁文件的安装检查。浏览器按 Playwright 版本清单缓存。在 GitHub 托管的 Ubuntu 上只安装测试使用的 Chromium headless shell。如果运行环境变化后缺少系统库，浏览器无法启动时检查会失败。
+
+产品浏览器测试在本机和 CI 默认使用一个工作进程。每个浏览器都会绘制海面和星空，三个实例并发时，软件渲染可能拖慢桌面首帧并触发应用可见性超时。串行运行保留正常动画、原有等待时限和所有断言。
 
 `LIFEOS_MINIFY_CACHE=1` 允许复用 `public/Program Files` 和 `public/System` 下静态脚本的压缩结果。缓存按 Node 版本、压缩脚本、锁文件与源码内容隔离，损坏的条目会报告并重新压缩。Next 代码、内联 Worker、内容导出和索引每次重新生成。缓存位于 `.cache/terser`，不进入 `out/`。本地默认关闭。
 
